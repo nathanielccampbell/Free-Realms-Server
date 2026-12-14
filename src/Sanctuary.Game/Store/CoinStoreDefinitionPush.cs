@@ -26,6 +26,9 @@ public sealed class CoinStoreDefinitionPush
     /// </summary>
     public const int MaxPendingBytes = 64 * 1024;
 
+    /// <summary>Whether the next batch may go, with <paramref name="pendingReliableBytes"/> waiting for the connection.</summary>
+    public static bool CanSendNext(int pendingReliableBytes) => pendingReliableBytes <= MaxPendingBytes;
+
     private readonly object _lock = new();
 
     // The index of the next id to look at, or -1 before the push starts.

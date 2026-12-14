@@ -71,7 +71,7 @@ public static class PlayerUpdatePacketItemDefinitionRequestHandler
                 continue;
 
             if (_resourceManager.ClientItemDefinitions.TryGetValue(coinStoreItemId, out var clientItemDefinition))
-                clientItemDefinitions.Add(clientItemDefinition);
+                clientItemDefinitions.Add(ItemDefinitionHelper.GetPlayerItemDefinition(player, _resourceManager, clientItemDefinition));
         }
 
         player.SendTunneled(ItemDefinitionHelper.CreateItemDefinitionsPacket(clientItemDefinitions));

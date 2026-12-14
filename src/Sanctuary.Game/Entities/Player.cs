@@ -555,7 +555,7 @@ public sealed class Player : ClientPcData, IEntity
     private void PushCoinStoreDefinitions()
     {
         if (!CoinStoreDefinitionPush.IsRunning || _connection is null
-            || _connection.PendingReliableBytes > Store.CoinStoreDefinitionPush.MaxPendingBytes)
+            || !Store.CoinStoreDefinitionPush.CanSendNext(_connection.PendingReliableBytes))
             return;
 
         var itemIds = CoinStoreDefinitionPush.NextBatch(_resourceManager.CoinStoreItems.ItemIdsInFileOrder, SentCoinStoreItemDefinitionIds);
@@ -567,8 +567,9 @@ public sealed class Player : ClientPcData, IEntity
 
         foreach (var itemId in itemIds)
         {
+            // The player's own version, as the stores send it: a mount bought as often as it can be says so.
             if (_resourceManager.ClientItemDefinitions.TryGetValue(itemId, out var clientItemDefinition))
-                clientItemDefinitions.Add(clientItemDefinition);
+                clientItemDefinitions.Add(ItemDefinitionHelper.GetPlayerItemDefinition(this, _resourceManager, clientItemDefinition));
         }
 
         if (clientItemDefinitions.Count > 0)

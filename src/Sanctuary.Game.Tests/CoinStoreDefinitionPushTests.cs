@@ -87,6 +87,42 @@ public sealed class CoinStoreDefinitionPushTests
         Assert.IsFalse(push.IsRunning);
     }
 
+    [TestMethod]
+    public void TwoZonesTickingThePlayer_StillSendEachItemOnce()
+    {
+        // A player moving between zones can be ticked by both for a moment, and a definition request runs on another
+        // thread; all of them share the push and the sent set.
+        var itemIds = Enumerable.Range(1, 20_000).ToArray();
+        var push = new CoinStoreDefinitionPush();
+        var sent = new ConcurrentSet<int>();
+        var returned = new System.Collections.Concurrent.ConcurrentBag<int>();
+
+        push.Start();
+
+        System.Threading.Tasks.Parallel.For(0, 8, _ =>
+        {
+            while (push.IsRunning)
+            {
+                foreach (var id in push.NextBatch(itemIds, sent, 7))
+                    returned.Add(id);
+            }
+        });
+
+        Assert.AreEqual(itemIds.Length, returned.Count);
+        Assert.AreEqual(itemIds.Length, returned.Distinct().Count());
+    }
+
+    [TestMethod]
+    public void ABatchWaits_WhileTheConnectionIsBehind()
+    {
+        Assert.IsTrue(CoinStoreDefinitionPush.CanSendNext(0));
+        Assert.IsTrue(CoinStoreDefinitionPush.CanSendNext(CoinStoreDefinitionPush.MaxPendingBytes));
+        Assert.IsFalse(CoinStoreDefinitionPush.CanSendNext(CoinStoreDefinitionPush.MaxPendingBytes + 1));
+
+        // Well under the backlog the Gateway disconnects a connection for keeping (PlayerUdpOptions.ReliableBacklogBytes).
+        Assert.IsTrue(CoinStoreDefinitionPush.MaxPendingBytes * 4 <= 512 * 1024);
+    }
+
     private static string FindResourcesDirectory()
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)

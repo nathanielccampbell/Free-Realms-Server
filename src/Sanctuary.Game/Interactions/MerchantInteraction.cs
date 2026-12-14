@@ -43,6 +43,9 @@ public class MerchantInteraction : IInteraction
 
             definitions.Add(definition);
 
+            // The client holds this one now, so the coin store push skips it.
+            player.SentCoinStoreItemDefinitionIds.TryAdd(definition.Id);
+
             coinStoreMerchantListPacket.MerchantList.Entries.Add(new MerchantList.Entry
             {
                 ItemDefinitionId = definition.Id,

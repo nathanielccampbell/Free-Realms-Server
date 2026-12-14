@@ -55,6 +55,9 @@ public static class ItemDefinitionHelper
         };
 
         player.SendTunneled(playerUpdatePacketItemDefinitionRequest);
+
+        // The client holds this version now; the coin store push mustn't replace it with an older one.
+        player.SentCoinStoreItemDefinitionIds.TryAdd(clientItemDefinition.Id);
     }
 
     // The stores gather their tintable bundles' items when they load; walking every bundle here was a full scan for each
