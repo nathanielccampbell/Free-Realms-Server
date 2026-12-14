@@ -15,6 +15,7 @@ using Sanctuary.Core.Configuration;
 using Sanctuary.Core.Cryptography;
 using Sanctuary.Core.Helpers;
 using Sanctuary.Core.IO;
+using Sanctuary.Core.Logging;
 using Sanctuary.Database;
 using Sanctuary.Database.Entities;
 using Sanctuary.Game;
@@ -33,6 +34,7 @@ namespace Sanctuary.Gateway;
 public class GatewayConnection : UdpConnection
 {
     private readonly ILogger _logger;
+    private readonly ClientLogAllowance _logAllowance = new();
     private readonly LoginClient _loginClient;
     private ulong _loginSession;
     private readonly IZoneManager _zoneManager;
@@ -206,7 +208,9 @@ public class GatewayConnection : UdpConnection
             return;
         }
 
-        OnHandlePacket(data.Slice(0, finalLength));
+        // Lines the handlers log while handling this packet count against this connection's share (ClientLogAllowance).
+        using (ClientLogScope.Enter(_logAllowance, this))
+            OnHandlePacket(data.Slice(0, finalLength));
     }
 
     private void OnHandlePacket(Span<byte> data)
