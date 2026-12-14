@@ -7,8 +7,9 @@ assets have spaces in their names ("GET /assets/010/Grave Elemental_Teeth Chatte
 answer that with 400. This reads the request line the way the Cloudflare front of OSFR's server does: the method up
 to the first space, the version after the last, and the target in between.
 
-What it serves is fixed at start: the files listed in SHA256SUMS, looked up in a table by their URL. A request never
-becomes a filesystem path, so nothing else on the machine can be read. GET and HEAD only, no bodies, bounded request
+What it serves is fixed at start: the files listed in SHA256SUMS, looked up in a table by their URL, plus ALIASES.txt's
+extra URLs for some of those files (evergrove-asset-substitutes.py: a smaller icon where the copy lacks one). A request
+never becomes a filesystem path, so nothing else on the machine can be read. GET and HEAD only, no bodies, bounded request
 size, timeouts, and a cap on connections per address and in total. No per-request logging (it would record players'
 addresses). SIGHUP reloads the table after the copy changes.
 
@@ -28,7 +29,10 @@ IDLE_TIMEOUT = 15
 MAX_REQUESTS_PER_CONNECTION = 1000
 MAX_CONNECTIONS = 1000
 MAX_CONNECTIONS_PER_ADDRESS = 32
-REPORTS = {"SHA256SUMS", "MISSING.txt", "BAD.txt", "FAILED.txt", "SKIPPED-CODE.txt"}
+REPORTS = {"SHA256SUMS", "MISSING.txt", "BAD.txt", "FAILED.txt", "SKIPPED-CODE.txt", "ALIASES.txt",
+           "SUBSTITUTES-REPORT.txt"}
+# The only files an alias may serve in place of one the copy has (evergrove-asset-substitutes.py's patched manifest).
+REPLACEABLE = {"manifest.txt.z", "manifest.crc"}
 
 
 def load_table(folder, prefix):
@@ -48,6 +52,32 @@ def load_table(folder, prefix):
     return table
 
 
+def apply_aliases(folder, prefix, table):
+    """
+    Adds ALIASES.txt's "<url path>\t<file>" lines (evergrove-asset-substitutes.py) to the table: the URL serves a file
+    the table already has. An alias never adds a file, and never hides one the copy has, except the two manifest files.
+    No ALIASES.txt: nothing changes. Returns how many were added.
+    """
+    try:
+        with open(os.path.join(folder, "ALIASES.txt"), encoding="utf-8") as aliases:
+            lines = aliases.read().splitlines()
+    except FileNotFoundError:
+        return 0
+
+    files = dict(table)  # an alias serves a file, never another alias
+    added = 0
+    for line in lines:
+        alias, tab, target = line.partition("\t")
+        served = files.get(f"{prefix}/{target}")
+        if not tab or not alias or served is None:
+            continue
+        if f"{prefix}/{alias}" in files and alias not in REPLACEABLE:
+            continue
+        table[f"{prefix}/{alias}"] = served
+        added += 1
+    return added
+
+
 def parse_request_line(line):
     """(method, target, version), or None. The target may contain spaces."""
     first = line.find(" ")
@@ -65,14 +95,19 @@ class AssetServer:
         self.folder = folder
         self.prefix = prefix
         self.table = load_table(folder, prefix)
+        self.files = len(self.table)
+        self.aliases = apply_aliases(folder, prefix, self.table)
         self.connections = 0
         self.per_address = {}
 
     def reload(self):
         try:
-            self.table = load_table(self.folder, self.prefix)
-            print(f"Reloaded: {len(self.table)} files.", flush=True)
-        except OSError as error:
+            table = load_table(self.folder, self.prefix)
+            files = len(table)
+            aliases = apply_aliases(self.folder, self.prefix, table)
+            self.table, self.files, self.aliases = table, files, aliases
+            print(f"Reloaded: {files} files, {aliases} aliases.", flush=True)
+        except (OSError, ValueError) as error:
             print(f"Reload failed, keeping the old table: {error}", flush=True)
 
     def lookup(self, target):
@@ -198,7 +233,8 @@ async def main():
     args = parser.parse_args()
 
     server = AssetServer(os.path.abspath(args.folder), args.prefix.rstrip("/"))
-    print(f"{len(server.table)} files under {args.prefix}/ on port {args.port}.", flush=True)
+    print(f"{server.files} files and {server.aliases} aliases under {args.prefix}/ on port {args.port}.",
+          flush=True)
 
     if hasattr(signal, "SIGHUP"):
         asyncio.get_running_loop().add_signal_handler(signal.SIGHUP, server.reload)
