@@ -327,6 +327,9 @@ public sealed class Player : ClientPcData, IEntity
     public bool ShopDataSent { get; set; }
     public ConcurrentSet<int> SentCoinStoreItemDefinitionIds { get; } = [];
 
+    /// <summary>Sends every coin store definition once per login, before the player opens the Coin Shop.</summary>
+    public Store.CoinStoreDefinitionPush CoinStoreDefinitionPush { get; } = new();
+
     public Player(BaseZone zone, UdpConnection connection, IResourceManager resourceManager, IZoneManager zoneManager, ITradeManager tradeManager)
     {
         Zone = zone;
@@ -507,6 +510,7 @@ public sealed class Player : ClientPcData, IEntity
 
         PlayerPet.UpdateEveryTick();
         SendVisiblePositions();
+        PushCoinStoreDefinitions();
 
         while (true)
         {
@@ -542,6 +546,34 @@ public sealed class Player : ClientPcData, IEntity
             if (_delayedSlotPackets.TryRemove(key, out var removed))
                 SendTunneled(removed.Packet);
         }
+    }
+
+    /// <summary>
+    /// Sends the next batch of coin store definitions while <see cref="CoinStoreDefinitionPush"/> runs, when little waits
+    /// for the connection: a zone load or a slow connection goes first.
+    /// </summary>
+    private void PushCoinStoreDefinitions()
+    {
+        if (!CoinStoreDefinitionPush.IsRunning || _connection is null
+            || !Store.CoinStoreDefinitionPush.CanSendNext(_connection.PendingReliableBytes))
+            return;
+
+        var itemIds = CoinStoreDefinitionPush.NextBatch(_resourceManager.CoinStoreItems.ItemIdsInFileOrder, SentCoinStoreItemDefinitionIds);
+
+        if (itemIds.Count == 0)
+            return;
+
+        var clientItemDefinitions = new List<ClientItemDefinition>(itemIds.Count);
+
+        foreach (var itemId in itemIds)
+        {
+            // The player's own version, as the stores send it: a mount bought as often as it can be says so.
+            if (_resourceManager.ClientItemDefinitions.TryGetValue(itemId, out var clientItemDefinition))
+                clientItemDefinitions.Add(ItemDefinitionHelper.GetPlayerItemDefinition(this, _resourceManager, clientItemDefinition));
+        }
+
+        if (clientItemDefinitions.Count > 0)
+            SendTunneled(ItemDefinitionHelper.CreateItemDefinitionsPacket(clientItemDefinitions));
     }
 
     public ProjectileHelper Projectiles { get; } = new();

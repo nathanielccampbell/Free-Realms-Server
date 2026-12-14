@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 
 using Sanctuary.Core.IO;
@@ -31,6 +32,16 @@ public static class ItemDefinitionHelper
         return playerItemDefinition;
     }
 
+    /// <summary>A packet carrying <paramref name="clientItemDefinitions"/> as they are, for the client's definition cache.</summary>
+    public static PlayerUpdatePacketItemDefinitions CreateItemDefinitionsPacket(List<ClientItemDefinition> clientItemDefinitions)
+    {
+        using var writer = new PacketWriter();
+
+        writer.Write(clientItemDefinitions);
+
+        return new PlayerUpdatePacketItemDefinitions { Payload = writer.Buffer };
+    }
+
     public static void SendItemDefinition(Player player, IResourceManager resourceManager, ClientItemDefinition clientItemDefinition)
     {
         using var writer = new PacketWriter();
@@ -44,6 +55,9 @@ public static class ItemDefinitionHelper
         };
 
         player.SendTunneled(playerUpdatePacketItemDefinitionRequest);
+
+        // The client holds this version now; the coin store push mustn't replace it with an older one.
+        player.SentCoinStoreItemDefinitionIds.TryAdd(clientItemDefinition.Id);
     }
 
     // The stores gather their tintable bundles' items when they load; walking every bundle here was a full scan for each

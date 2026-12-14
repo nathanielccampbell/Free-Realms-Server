@@ -757,6 +757,10 @@ public class GatewayConnection : UdpConnection
                 continue;
 
             clientItemDefinitions.Add(clientItemDefinition);
+
+            // The coin store push skips these: a definition the client gets again replaces the one it holds, and the
+            // player's own items, equipped ones included, already have theirs (FreeRealms.exe FUN_00a3c290).
+            Player.SentCoinStoreItemDefinitionIds.TryAdd(clientItemDefinition.Id);
         }
 
         using var writer = new PacketWriter();

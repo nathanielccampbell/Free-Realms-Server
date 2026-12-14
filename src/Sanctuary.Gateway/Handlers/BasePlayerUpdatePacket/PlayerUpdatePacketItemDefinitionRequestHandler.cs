@@ -71,17 +71,9 @@ public static class PlayerUpdatePacketItemDefinitionRequestHandler
                 continue;
 
             if (_resourceManager.ClientItemDefinitions.TryGetValue(coinStoreItemId, out var clientItemDefinition))
-                clientItemDefinitions.Add(clientItemDefinition);
+                clientItemDefinitions.Add(ItemDefinitionHelper.GetPlayerItemDefinition(player, _resourceManager, clientItemDefinition));
         }
 
-        using var writer = new PacketWriter();
-
-        writer.Write(clientItemDefinitions);
-
-        var playerUpdatePacketItemDefinitions = new PlayerUpdatePacketItemDefinitions();
-
-        playerUpdatePacketItemDefinitions.Payload = writer.Buffer;
-
-        player.SendTunneled(playerUpdatePacketItemDefinitions);
+        player.SendTunneled(ItemDefinitionHelper.CreateItemDefinitionsPacket(clientItemDefinitions));
     }
 }
