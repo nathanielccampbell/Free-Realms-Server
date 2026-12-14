@@ -16,7 +16,8 @@ it (0x109bd00, 0x109bea0). So this writes:
   substitutes/manifest.txt.z   the manifest, with each substituted icon's "crc,size" copied from the line of the
                                file it is served from; every other byte unchanged
   substitutes/manifest.crc     its "<crc32>,<length>"
-  ALIASES.txt                  "<url path>\\t<served file>" for each substituted icon, and the two manifest files
+  ALIASES.txt                  "<url path>\\t<served file>" for each substituted icon, and the two manifest files,
+                               after a first line naming the root manifest.crc they were made from
   SUBSTITUTES-REPORT.txt       what was substituted, and what couldn't be
 
 and adds the two substitutes/ files to SHA256SUMS. evergrove-asset-server.py serves ALIASES.txt's entries after a
@@ -24,8 +25,10 @@ and adds the two substitutes/ files to SHA256SUMS. evergrove-asset-server.py ser
 start and go back to today's behaviour.
 
 Only missing *_128 / *_64 icons ("icon_..."), only from the same icon's next smaller size, never larger, never another
-icon. A tinted icon's mask (<icon>_mask_128) is substituted with its icon, at the same size where both exist; a mask
-whose icon the copy has at full size is left alone (the client draws that icon untinted today).
+icon. When a tinted icon and its mask (<icon>_mask_128) are both missing, both are served at a size both have where
+there is one. A missing mask whose icon the copy has is left alone (the client draws that icon untinted today). A
+missing icon whose mask the copy has is served smaller with its full-size mask (819 icons on the 2026-10 copy;
+untested in game: check one in the canary).
 
 Run it after every mirror run (which rewrites the root manifest), as the copy's owner:
   sudo systemd-run --unit=evergrove-asset-substitutes --wait --collect -p User=evg-assets -p Group=evg-assets \\
@@ -285,7 +288,9 @@ def main(argv=None):
     write_atomically(os.path.join(folder, REPORT), ("\n".join(report) + "\n").encode("utf-8"))
 
     # Last: the server reads it at its next reload.
-    aliases = [f"{name}\t{OUT_DIR}/{name}" for name in MANIFEST_FILES]
+    # The first line ties them to this root manifest: the server ignores them once a mirror run has changed it.
+    aliases = [f"# manifest.crc {manifest_crc.decode('ascii').strip()}"]
+    aliases += [f"{name}\t{OUT_DIR}/{name}" for name in MANIFEST_FILES]
     aliases += [f"{url_path(name)}\t{url_path(served)}" for name, served in sorted(chosen.items())]
     write_atomically(os.path.join(folder, ALIASES), ("\n".join(aliases) + "\n").encode("utf-8"))
 

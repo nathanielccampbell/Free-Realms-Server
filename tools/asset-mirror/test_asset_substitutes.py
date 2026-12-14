@@ -116,6 +116,12 @@ def run(folder, *args):
     return result, out.getvalue()
 
 
+def aliases_of(copy):
+    lines = copy.read("ALIASES.txt").decode().splitlines()
+    assert lines[0] == "# manifest.crc " + copy.read("manifest.crc").decode().strip(), lines[0]
+    return dict(line.split("\t") for line in lines[1:])
+
+
 def manifest_lines(text):
     return {line.rsplit(",", 2)[0]: line for line in text.decode("latin-1").split("\r\n") if line}
 
@@ -134,7 +140,7 @@ class SubstitutesTool(unittest.TestCase):
         self.assertEqual(0, result)
         self.assertIn("5 icons substituted (4 from 32 px, 1 from 64 px); 3 left missing", out)
 
-        aliases = dict(line.split("\t") for line in self.copy.read("ALIASES.txt").decode().splitlines())
+        aliases = aliases_of(self.copy)
         url = substitutes.url_path
         self.assertEqual({
             "manifest.txt.z": "substitutes/manifest.txt.z",
@@ -200,8 +206,7 @@ class SubstitutesTool(unittest.TestCase):
         with open(only, "w") as file:
             file.write("ICON_ITEM_A_128.dds.z\nicon_item_f_128.dds.z\n")
         run(self.folder, "--only", only)
-        aliases = self.copy.read("ALIASES.txt").decode().splitlines()
-        self.assertEqual(3, len(aliases))
+        self.assertEqual(3, len(aliases_of(self.copy)))
         self.assertIn("icon_item_f_128.dds.z\tleft missing: not a missing icon",
                       self.copy.read("SUBSTITUTES-REPORT.txt").decode())
 
@@ -210,7 +215,7 @@ class SubstitutesTool(unittest.TestCase):
         with open(path, "ab") as file:
             file.write(b"x")
         run(self.folder)
-        aliases = dict(line.split("\t") for line in self.copy.read("ALIASES.txt").decode().splitlines())
+        aliases = aliases_of(self.copy)
         self.assertEqual(substitutes.url_path("icon_item_a_32.dds.z"), aliases[substitutes.url_path("icon_item_a_128.dds.z")])
 
     def test_refuses_a_manifest_that_does_not_match_its_crc(self):
@@ -276,6 +281,50 @@ class ServerAliases(unittest.TestCase):
         self.assertIn("0 aliases", out.getvalue())
         self.assertEqual(self.copy.read("manifest.crc"), self.lookup(asset_server, "manifest.crc"))
         self.assertIsNone(self.lookup(asset_server, substitutes.url_path("icon_item_a_128.dds.z")))
+
+    def test_aliases_made_for_another_manifest_are_ignored(self):
+        # A mirror run rewrote the root manifest; ALIASES.txt still names the old one.
+        with open(os.path.join(self.folder, "manifest.crc"), "wb") as file:
+            file.write(b"123,456")
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            asset_server = server.AssetServer(self.folder, PREFIX)
+        self.assertEqual(0, asset_server.aliases)
+        self.assertIn("made for another manifest", out.getvalue())
+        self.assertEqual(b"123,456", self.lookup(asset_server, "manifest.crc"))
+
+    def test_an_unreadable_ALIASES_never_stops_the_server_starting(self):
+        with open(os.path.join(self.folder, "ALIASES.txt"), "wb") as file:
+            file.write(b"\xff\xfe not utf-8")
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            asset_server = server.AssetServer(self.folder, PREFIX)
+        self.assertEqual(0, asset_server.aliases)
+        self.assertIn("Ignoring ALIASES.txt", out.getvalue())
+        self.assertEqual(self.copy.read("manifest.crc"), self.lookup(asset_server, "manifest.crc"))
+
+    def test_over_http_a_file_replaced_before_the_reload_is_sent_whole(self):
+        async def fetch(asset_server, path):
+            listener = await asyncio.start_server(asset_server.handle, "127.0.0.1", 0, limit=server.MAX_HEAD)
+            port = listener.sockets[0].getsockname()[1]
+            try:
+                reader, writer = await asyncio.open_connection("127.0.0.1", port)
+                writer.write(f"GET {PREFIX}/{path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n".encode())
+                head = (await reader.readuntil(b"\r\n\r\n")).decode()
+                length = int(head.split("Content-Length: ")[1].split("\r\n")[0])
+                body = await reader.readexactly(length)
+                rest = await reader.read()
+                writer.close()
+                return body, rest
+            finally:
+                listener.close()
+                await listener.wait_closed()
+
+        asset_server = server.AssetServer(self.folder, PREFIX)
+        replaced = b"1,2" + b"0" * 40   # the tool ran again (a different size) and nobody has reloaded yet
+        with open(os.path.join(self.folder, "substitutes", "manifest.crc"), "wb") as file:
+            file.write(replaced)
+        body, rest = asyncio.run(fetch(asset_server, "manifest.crc"))
+        self.assertEqual(replaced, body)
+        self.assertEqual(b"", rest)
 
     def test_over_http(self):
         url = substitutes.url_path

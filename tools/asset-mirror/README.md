@@ -106,9 +106,15 @@ compares its `Assets_manifest.txt` with `manifest.crc` and downloads `manifest.t
 The server adds `ALIASES.txt`'s URLs at start and at `reload`. An alias only points a URL at a file the copy has; it
 never adds a file, and it never hides one, except the two manifest files.
 
-Rules: only `icon_*_128` and `icon_*_64`, only from the same icon's next smaller size (64, then 32), never larger. A
-tinted icon and its `_mask` are given the same size where both exist. A mask whose icon is there at full size is
-left alone (the client draws that icon untinted today). On the 2026-10 copy: 6,414 icons, about 100 left missing.
+Rules: only `icon_*_128` and `icon_*_64`, only from the same icon's next smaller size (64, then 32), never larger.
+When a tinted icon and its `_mask` are both missing, both get a size both have where there is one. A missing mask
+whose icon is there is left alone (the client draws that icon untinted today). A missing icon whose mask is there is
+served smaller with its full-size mask: 819 of them, not yet seen in game. On the 2026-10 copy: 6,414 icons, about
+100 left missing.
+
+`ALIASES.txt` starts with the root `manifest.crc` it was made from. A mirror run that changes the manifest makes it
+stale, and the server then ignores it (and says so in its log) until the tool is run again. An unreadable
+`ALIASES.txt` is ignored the same way: the server always starts.
 
 Run it after every mirror run (which rewrites the root manifest), then reload:
 

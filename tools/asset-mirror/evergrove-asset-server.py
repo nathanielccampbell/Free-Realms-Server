@@ -56,17 +56,28 @@ def apply_aliases(folder, prefix, table):
     """
     Adds ALIASES.txt's "<url path>\t<file>" lines (evergrove-asset-substitutes.py) to the table: the URL serves a file
     the table already has. An alias never adds a file, and never hides one the copy has, except the two manifest files.
-    No ALIASES.txt: nothing changes. Returns how many were added.
+    Its first line names the root manifest.crc it was made from; once a mirror run has changed that, the aliases (and
+    the patched manifest they point at) are stale and none is used. No ALIASES.txt, or one that can't be read: nothing
+    changes, and the server serves the copy as is. Returns how many were added.
     """
     try:
         with open(os.path.join(folder, "ALIASES.txt"), encoding="utf-8") as aliases:
             lines = aliases.read().splitlines()
+        with open(os.path.join(folder, "manifest.crc"), "rb") as crc:
+            root_crc = crc.read().decode("ascii").strip()
     except FileNotFoundError:
+        return 0
+    except (OSError, ValueError) as error:
+        print(f"Ignoring ALIASES.txt: {error}", flush=True)
+        return 0
+
+    if not lines or lines[0] != f"# manifest.crc {root_crc}":
+        print("Ignoring ALIASES.txt: it was made for another manifest. Rerun evergrove-asset-substitutes.", flush=True)
         return 0
 
     files = dict(table)  # an alias serves a file, never another alias
     added = 0
-    for line in lines:
+    for line in lines[1:]:
         alias, tab, target = line.partition("\t")
         served = files.get(f"{prefix}/{target}")
         if not tab or not alias or served is None:
@@ -190,6 +201,9 @@ class AssetServer:
             file = open(path, "rb")
         except OSError:
             return await self.send_error(writer, 404, "Not Found")
+
+        # The size of the file as it is now: a rerun of the substitutes tool replaces its files before the reload.
+        size = os.fstat(file.fileno()).st_size
 
         # Streamed from the file (sendfile where the OS has it), never held whole in memory.
         with file:
