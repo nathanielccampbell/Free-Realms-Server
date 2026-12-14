@@ -107,6 +107,20 @@ public sealed class ShippedResourcesLoadTests
             foreach (var pet in coinStorePets)
                 Assert.IsTrue(PetHelper.TryGetModel(resourceManager, pet, out _), $"Coin store pet {pet.Id} has no pet model.");
 
+            // The Marketplace's Hot New Items lists the bundles marked New (Nate, 2026-12-13: the newest additions: the
+            // original game's January 2014 releases and everything Evergrove added). A New bundle with an item the client
+            // has no definition for is never sent, so it would quietly drop off the list; seven of January 2014's are like that.
+            var newBundles = resourceManager.Stores.Values
+                .SelectMany(store => store.Bundles.Values)
+                .Where(bundle => bundle.New)
+                .ToList();
+
+            Assert.IsTrue(newBundles.Count >= 20, $"Only {newBundles.Count} bundles are marked New.");
+
+            foreach (var bundle in newBundles)
+                Assert.IsTrue(bundle.Entries.All(entry => resourceManager.ClientItemDefinitions.ContainsKey(entry.MarketingItemId)),
+                    $"New bundle {bundle.Id} holds an item without a definition, so the store never sends it.");
+
             // The Gateway loads the zone geometry next. Without it the server still starts, with one warning.
             logger.Warnings.Clear();
             Assert.IsTrue(resourceManager.LoadZoneGeometry(), "The Gateway would refuse to start: " + string.Join(" | ", logger.Errors));
