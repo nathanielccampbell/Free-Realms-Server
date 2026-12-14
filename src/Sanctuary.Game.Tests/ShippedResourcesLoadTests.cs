@@ -121,6 +121,30 @@ public sealed class ShippedResourcesLoadTests
                 Assert.IsTrue(bundle.Entries.All(entry => resourceManager.ClientItemDefinitions.ContainsKey(entry.MarketingItemId)),
                     $"New bundle {bundle.Id} holds an item without a definition, so the store never sends it.");
 
+            // A Coin Shop tile with no icon image set is blank. 28 of the 58 icon-less items, and 16887 (whose set has no
+            // images in the client), now use the set of the same creature or outfit (Nate's playtest, 2026-12-14). The other
+            // 30 had no good match and stay as they were, until someone picks one in game.
+            var pickedIcons = new Dictionary<int, int>
+            {
+                [16887] = 6815, [17547] = 8694, [17561] = 8726, [17562] = 8725, [17563] = 8727,
+                [79391] = 7656, [79392] = 7656, [79393] = 7656, [79394] = 7657, [79395] = 7657, [79396] = 7657,
+                [79397] = 7658, [79398] = 7658, [79399] = 7658, [79400] = 7659, [79401] = 7659, [79402] = 7659,
+                [79403] = 7660, [79404] = 7660, [79405] = 7660,
+                [17516] = 6923, [17518] = 6893, [17519] = 6893, [17533] = 6924, [17535] = 6892, [17539] = 6834,
+                [17543] = 293, [68954] = 6916, [68969] = 6916,
+            };
+
+            foreach (var (itemId, iconSetId) in pickedIcons)
+            {
+                Assert.IsTrue(resourceManager.CoinStoreItems.ContainsKey(itemId), $"{itemId} is no longer in the coin store.");
+                Assert.AreEqual(iconSetId, resourceManager.ClientItemDefinitions[itemId].Icon.Id, $"Item {itemId}'s icon.");
+            }
+
+            var iconlessCoinStoreItems = resourceManager.CoinStoreItems.Keys
+                .Count(id => resourceManager.ClientItemDefinitions[id].Icon.Id == 0);
+
+            Assert.IsTrue(iconlessCoinStoreItems <= 30, $"{iconlessCoinStoreItems} coin store items have no icon (30 expected).");
+
             // The Gateway loads the zone geometry next. Without it the server still starts, with one warning.
             logger.Warnings.Clear();
             Assert.IsTrue(resourceManager.LoadZoneGeometry(), "The Gateway would refuse to start: " + string.Join(" | ", logger.Errors));
