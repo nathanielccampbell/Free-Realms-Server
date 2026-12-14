@@ -37,8 +37,7 @@
               Content="{StaticResource Text.Cancel}" />
       <Button Classes="lodge-dialog-primary"
               Command="{Binding ConfirmCommand}"
-              Content="{StaticResource Text.Lodge.AddServer.Button}"
-              HotKey="Enter" />
+              Content="{StaticResource Text.Lodge.AddServer.Button}" />
     </StackPanel>
   </StackPanel>
 </UserControl>

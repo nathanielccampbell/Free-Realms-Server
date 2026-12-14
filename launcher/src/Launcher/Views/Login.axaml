@@ -49,8 +49,7 @@
             Classes="lodge-dialog-primary"
             Command="{Binding ConfirmCommand}"
             Content="{StaticResource Text.Lodge.SignIn}"
-            FontSize="17"
-            HotKey="Enter" />
+            FontSize="17" />
 
     <StackPanel HorizontalAlignment="Center"
                 Orientation="Horizontal"

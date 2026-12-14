@@ -2,6 +2,7 @@ using System.Linq;
 
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -131,6 +132,41 @@ public partial class Main : Window
             return;
         }
 
+        if (e.Key == Key.Enter && ViewModel.Popup is { InProgress: false } popup)
+        {
+            OnDialogEnter(popup, e);
+
+            if (e.Handled)
+                return;
+        }
+
         base.OnKeyDown(e);
+    }
+
+    // Enter in a dialog: on a button (Cancel, Close, Create an account...) it presses that button; anywhere else, a
+    // field or the Remember checkbox, it submits the dialog. The submit buttons used to carry HotKey="Enter", which
+    // fired from anywhere in the window, so Enter on Cancel or Close submitted instead (Nate's check of #153, 2026-12-14).
+    // Only Enter that nothing inside the dialog handled gets here.
+    private void OnDialogEnter(ViewModels.Popup popup, KeyEventArgs e)
+    {
+        if (e.Source is not Visual source
+            || this.GetVisualDescendants().OfType<Border>().FirstOrDefault(border => border.Name == "DialogPanel") is not { } panel
+            || !panel.IsVisualAncestorOf(source))
+        {
+            return;
+        }
+
+        // A checkbox is a button too (ToggleButton), but Enter on Remember should sign in, not do nothing.
+        if (source.FindAncestorOfType<Button>(includeSelf: true) is { } button and not ToggleButton)
+        {
+            if (button.IsEffectivelyEnabled && button.Command?.CanExecute(button.CommandParameter) == true)
+                button.Command.Execute(button.CommandParameter);
+        }
+        else if (popup.ConfirmCommand.CanExecute(null))
+        {
+            popup.ConfirmCommand.Execute(null);
+        }
+
+        e.Handled = true;
     }
 }
