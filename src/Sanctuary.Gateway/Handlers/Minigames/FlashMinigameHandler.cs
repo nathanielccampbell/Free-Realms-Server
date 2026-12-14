@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 using Sanctuary.Core.Helpers;
+using Sanctuary.Core.Logging;
 using Sanctuary.Core.IO;
 using Sanctuary.Database;
 using Sanctuary.Game;
@@ -273,7 +274,7 @@ public static class FlashMinigameHandler
 
         var (reward, paid) = (settled.Reward, settled.Paid);
 
-        _logger.LogInformation("Minigame: {player} won {game} in {seconds:0.0} s: paid {coins} coins and {stars} stars on job " +
+        _logger.LogInformation(ClientLogLimitingLogger.Record, "Minigame: {player} won {game} in {seconds:0.0} s: paid {coins} coins and {stars} stars on job " +
             "{profileId}.", player.Guid, game.Name, game.SecondsToWin, paid.Coins ? reward.Coins : 0,
             paid.Stars ? reward.Experience : 0, reward.ProfileId);
     }

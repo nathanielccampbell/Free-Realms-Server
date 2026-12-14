@@ -5,7 +5,9 @@ away can make the server do. Loopback only. Standard library only:
 """
 
 import asyncio
+import contextlib
 import hashlib
+import io
 import importlib.util
 import os
 import sys
@@ -84,8 +86,12 @@ class RequestTests(unittest.TestCase):
         self.temporary.cleanup()
 
     def run_with_server(self, scenario):
-        """Runs scenario(port) against a server on loopback; returns what reached asyncio's exception handler."""
+        """
+        Runs scenario(port) against a server on loopback. Returns the scenario's result, the server, and every error:
+        what reached asyncio's exception handler, and any "Error answering" line the server printed.
+        """
         errors = []
+        printed = io.StringIO()
 
         async def main():
             loop = asyncio.get_running_loop()
@@ -100,7 +106,9 @@ class RequestTests(unittest.TestCase):
                 listener.close()
                 await listener.wait_closed()
 
-        result, asset_server = asyncio.run(main())
+        with contextlib.redirect_stdout(printed):
+            result, asset_server = asyncio.run(main())
+        errors.extend(line for line in printed.getvalue().splitlines() if line.startswith("Error answering"))
         return result, asset_server, errors
 
     @staticmethod
@@ -137,6 +145,28 @@ class RequestTests(unittest.TestCase):
         self.assertEqual([], errors)
         self.assertEqual(0, asset_server.connections)
         self.assertEqual({}, asset_server.per_address)
+
+
+class ErrorPrintTests(unittest.TestCase):
+    def test_the_servers_own_errors_are_printed_once_a_minute_with_a_count(self):
+        with tempfile.TemporaryDirectory() as folder:
+            write_copy(folder, {"000/a.dds.z": b"a"})
+            asset_server = server.AssetServer(folder, PREFIX)
+            printed = io.StringIO()
+
+            async def main():
+                for _ in range(5):
+                    asset_server.print_error(KeyError("x"))
+                asset_server.last_error_print -= server.ERROR_PRINT_INTERVAL
+                asset_server.print_error(ValueError("y"))
+
+            with contextlib.redirect_stdout(printed):
+                asyncio.run(main())
+
+        lines = printed.getvalue().splitlines()
+        self.assertEqual(2, len(lines))
+        self.assertIn("KeyError", lines[0])
+        self.assertIn("ValueError: y (4 more since the last line like this)", lines[1])
 
 
 if __name__ == "__main__":

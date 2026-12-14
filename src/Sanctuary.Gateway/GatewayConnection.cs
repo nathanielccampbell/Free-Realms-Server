@@ -110,6 +110,9 @@ public class GatewayConnection : UdpConnection
 
         _logger.LogInformation("{connection} disconnected. {reason} (most reliable data waiting for it at once: {pending} KiB)", this, reason, stats.MaxPendingBytes / 1024);
 
+        if (_logAllowance.HeldBack is var heldBack and > 0)
+            _logger.LogInformation("{connection}'s packets caused {count} more log lines that were held back.", this, heldBack);
+
         // Just in case check if player is null.
         if (Player is null)
         {

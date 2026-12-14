@@ -40,9 +40,18 @@ public sealed class ClientLogLimitingLoggerFactory : ILoggerFactory
     }
 }
 
-/// <summary>A logger that writes a line only if the connection in <see cref="ClientLogScope"/> has some allowance left.</summary>
+/// <summary>
+/// A logger that writes a line only if the connection in <see cref="ClientLogScope"/> has some allowance left. A line
+/// logged with <see cref="Record"/> as its event id is always written.
+/// </summary>
 public sealed class ClientLogLimitingLogger : ILogger
 {
+    /// <summary>
+    /// The event id of a line that is a record, not a diagnostic: coins or stars paid. A player must not be able to use
+    /// up his own allowance with junk and have his payouts reduced to a count. Only for lines the game itself paces.
+    /// </summary>
+    public static readonly EventId Record = new(9100, "Record");
+
     private readonly ILogger _inner;
 
     public ClientLogLimitingLogger(ILogger inner)
@@ -59,7 +68,7 @@ public sealed class ClientLogLimitingLogger : ILogger
         var allowance = ClientLogScope.Current;
 
         // Debug and Trace aren't written in a release build; a line the logger wouldn't write uses nothing up.
-        if (allowance is null || logLevel < LogLevel.Information || !_inner.IsEnabled(logLevel))
+        if (allowance is null || logLevel < LogLevel.Information || eventId.Id == Record.Id || !_inner.IsEnabled(logLevel))
         {
             _inner.Log(logLevel, eventId, state, exception, formatter);
             return;
@@ -68,9 +77,10 @@ public sealed class ClientLogLimitingLogger : ILogger
         if (!allowance.TryUse(out var heldBack))
             return;
 
+        // Information, not Warning: the lines held back may be of any level, and a count isn't an error.
         if (heldBack > 0)
         {
-            _inner.LogWarning("{count} log lines caused by {connection}'s packets were held back: a connection may cause {burst} at once, then one every {seconds} s.",
+            _inner.LogInformation("{count} log lines caused by {connection}'s packets were held back: a connection may cause {burst} at once, then one every {seconds} s.",
                 heldBack, ClientLogScope.CurrentOwner, ClientLogAllowance.Burst, ClientLogAllowance.RefillMilliseconds / 1000);
         }
 

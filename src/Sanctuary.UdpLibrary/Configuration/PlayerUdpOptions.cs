@@ -60,8 +60,9 @@ public sealed class PlayerUdpOptions
     /// <summary>
     /// Reliable data that may wait for one connection, sent or not yet sent, before it is disconnected for falling behind.
     /// It was set when entering a zone queued about 4.2 MiB at once, 3.5 MiB of it the coin store's item definitions.
-    /// Those now follow in paced batches (CoinStoreDefinitionPush, at most 64 KB waiting), so a zone entry queues much
-    /// less; this is a hard ceiling on memory per player, not the limit that catches a connection falling behind.
+    /// Those now follow in paced batches (CoinStoreDefinitionPush sends a batch only while 64 KB or less waits), so a
+    /// zone entry queues much less; this is a hard ceiling on memory per player, not the limit that catches a connection
+    /// falling behind.
     /// </summary>
     public int ReliableOverflowBytes { get; set; } = 16 * 1024 * 1024;
 

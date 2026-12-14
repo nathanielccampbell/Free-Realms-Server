@@ -50,6 +50,9 @@ public class LoginConnection : LoginServerConnection
             : DisconnectReason;
 
         _logger.LogInformation("{connection} disconnected. {reason}", this, reason);
+
+        if (_logAllowance.HeldBack is var heldBack and > 0)
+            _logger.LogInformation("{connection}'s packets caused {count} more log lines that were held back.", this, heldBack);
     }
 
     public override void OnRoutePacket(Span<byte> data)

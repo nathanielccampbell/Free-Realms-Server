@@ -139,7 +139,7 @@ public class ClientLogLimitTests
         Assert.AreEqual(ClientLogAllowance.Burst + 2, inner.Lines.Count);
 
         var heldBackLine = inner.Lines[^2];
-        Assert.AreEqual(LogLevel.Warning, heldBackLine.Level);
+        Assert.AreEqual(LogLevel.Information, heldBackLine.Level);
         StringAssert.Contains(heldBackLine.Message, $"{256 - ClientLogAllowance.Burst} log lines caused by Connection 7's packets were held back");
         Assert.AreEqual("Failed to deserialize SomePacket.", inner.Lines[^1].Message);
     }
@@ -163,6 +163,70 @@ public class ClientLogLimitTests
         }
 
         Assert.AreEqual(1, inner.Lines.Count);
+        Assert.AreEqual(0, allowance.HeldBack);
+    }
+
+    [TestMethod]
+    public void ARecordLineIsWrittenWhateverIsLeftAndUsesNothing()
+    {
+        var inner = new RecordingFactory();
+        var logger = new ClientLogLimitingLoggerFactory(inner).CreateLogger("FlashMinigameHandler");
+        var allowance = new ClientLogAllowance(() => 0);
+
+        using (ClientLogScope.Enter(allowance, new Owner()))
+        {
+            for (var i = 0; i < 2 * ClientLogAllowance.Burst; i++)
+                logger.LogInformation("junk {i}", i);
+
+            logger.LogInformation(ClientLogLimitingLogger.Record, "Minigame: {player} won and was paid {coins} coins.", 1, 50);
+        }
+
+        Assert.AreEqual("Minigame: 1 won and was paid 50 coins.", inner.Lines[^1].Message);
+        Assert.AreEqual(ClientLogAllowance.Burst, allowance.HeldBack, "the record was not counted among the held back");
+    }
+
+    [TestMethod]
+    public void TheHeldBackLineIsInformationNotAnError()
+    {
+        var inner = new RecordingFactory();
+        var logger = new ClientLogLimitingLoggerFactory(inner).CreateLogger("SomeHandler");
+        var clock = new Clock();
+        var allowance = new ClientLogAllowance(() => clock.Now);
+
+        using (ClientLogScope.Enter(allowance, new Owner()))
+        {
+            for (var i = 0; i <= ClientLogAllowance.Burst; i++)
+                logger.LogError("refused {i}", i);
+
+            clock.Now += ClientLogAllowance.RefillMilliseconds;
+            logger.LogError("refused again");
+        }
+
+        Assert.AreEqual(LogLevel.Information, inner.Lines[^2].Level);
+        StringAssert.Contains(inner.Lines[^2].Message, "1 log lines caused by Connection 7");
+    }
+
+    [TestMethod]
+    public void LeaveChargesNoConnectionUntilItEnds()
+    {
+        var inner = new RecordingFactory();
+        var logger = new ClientLogLimitingLoggerFactory(inner).CreateLogger("CharacterLoginRequestHandler");
+        var allowance = new ClientLogAllowance(() => 0);
+
+        using (ClientLogScope.Enter(allowance, new Owner()))
+        {
+            using (ClientLogScope.Leave())
+            {
+                Assert.IsNull(ClientLogScope.Current);
+
+                for (var i = 0; i < 2 * ClientLogAllowance.Burst; i++)
+                    logger.LogInformation("someone else's held login {i}", i);
+            }
+
+            Assert.AreSame(allowance, ClientLogScope.Current);
+        }
+
+        Assert.AreEqual(2 * ClientLogAllowance.Burst, inner.Lines.Count);
         Assert.AreEqual(0, allowance.HeldBack);
     }
 
@@ -249,6 +313,32 @@ public class ClientLogLimitTests
         StringAssert.Contains(source, "private readonly ClientLogAllowance _logAllowance = new();");
         StringAssert.Matches(source, new Regex(@"using \(ClientLogScope\.Enter\(_logAllowance, this\)\)\s*\n\s*OnHandlePacket\(data\.Slice\(0, finalLength\)\);"));
         Assert.AreEqual(1, Regex.Matches(source, @"\bOnHandlePacket\(data\.Slice").Count, "every packet goes through the scope");
+    }
+
+    [TestMethod]
+    [DataRow("Sanctuary.Gateway/GatewayConnection.cs")]
+    [DataRow("Sanctuary.Login/LoginConnection.cs")]
+    public void ADisconnectSaysHowManyLinesWereStillHeldBack(string file)
+    {
+        var source = File.ReadAllText(Path.Combine(FindSource(), file)).Replace("\r\n", "\n");
+
+        StringAssert.Contains(source, "if (_logAllowance.HeldBack is var heldBack and > 0)\n            _logger.LogInformation(\"{connection}'s packets caused {count} more log lines that were held back.\", this, heldBack);");
+    }
+
+    [TestMethod]
+    [DataRow("Sanctuary.Gateway/Handlers/Minigames/FlashMinigameHandler.cs", "ClientLogLimitingLogger.Record, \"Minigame: {player} won {game}")]
+    [DataRow("Sanctuary.Gateway/Handlers/Minigames/DailyWheelHandler.cs", "ClientLogLimitingLogger.Record, \"Player {player} spun the daily wheel")]
+    public void PayoutLinesAreRecords(string file, string line)
+    {
+        StringAssert.Contains(File.ReadAllText(Path.Combine(FindSource(), file)), line);
+    }
+
+    [TestMethod]
+    public void AClientsCharacterLoginDoesNotPayForOtherPlayersHeldLogins()
+    {
+        var source = File.ReadAllText(Path.Combine(FindSource(), "Sanctuary.Login", "Handlers", "CharacterLoginRequestHandler.cs")).Replace("\r\n", "\n");
+
+        StringAssert.Contains(source, "using (ClientLogScope.Leave())\n                ProcessPendingLogins();");
     }
 
     [TestMethod]

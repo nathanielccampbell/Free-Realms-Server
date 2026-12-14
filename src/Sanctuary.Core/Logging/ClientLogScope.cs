@@ -32,6 +32,20 @@ public static class ClientLogScope
         return entered;
     }
 
+    /// <summary>
+    /// Until the returned value is disposed, lines logged on this thread count against no connection: for work a packet
+    /// handler runs on behalf of everyone (other players' held logins, say), which no one client should be charged for.
+    /// </summary>
+    public static Entered Leave()
+    {
+        var entered = new Entered(_allowance, _owner);
+
+        _allowance = null;
+        _owner = null;
+
+        return entered;
+    }
+
     public readonly struct Entered : IDisposable
     {
         private readonly ClientLogAllowance? _previousAllowance;
