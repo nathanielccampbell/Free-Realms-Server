@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 
 using Sanctuary.Core.IO;
@@ -29,6 +30,16 @@ public static class ItemDefinitionHelper
         playerItemDefinition.MaxStackSize = NoPurchasesLeftMaxStackSize;
 
         return playerItemDefinition;
+    }
+
+    /// <summary>A packet carrying <paramref name="clientItemDefinitions"/> as they are, for the client's definition cache.</summary>
+    public static PlayerUpdatePacketItemDefinitions CreateItemDefinitionsPacket(List<ClientItemDefinition> clientItemDefinitions)
+    {
+        using var writer = new PacketWriter();
+
+        writer.Write(clientItemDefinitions);
+
+        return new PlayerUpdatePacketItemDefinitions { Payload = writer.Buffer };
     }
 
     public static void SendItemDefinition(Player player, IResourceManager resourceManager, ClientItemDefinition clientItemDefinition)

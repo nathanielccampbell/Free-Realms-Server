@@ -20,6 +20,11 @@ public class CoinStoreItemCollection : ObservableConcurrentDictionary<int, ItemD
     private volatile IReadOnlyDictionary<int, (int[] CategoryItemIds, int Index)> _categoryPositions =
         new Dictionary<int, (int[], int)>();
 
+    private volatile int[] _itemIdsInFileOrder = [];
+
+    /// <summary>Every item the coin store sells, once each, in the file's order.</summary>
+    public IReadOnlyList<int> ItemIdsInFileOrder => _itemIdsInFileOrder;
+
     public CoinStoreItemCollection(ILogger logger)
     {
         _logger = logger;
@@ -94,12 +99,15 @@ public class CoinStoreItemCollection : ObservableConcurrentDictionary<int, ItemD
     {
         var categories = new Dictionary<int, List<int>>();
         var indexedItemIds = new HashSet<int>();
+        var itemIdsInFileOrder = new List<int>(entries.Count);
 
         foreach (var entry in entries)
         {
             // The first entry for an id is the one the collection keeps.
             if (!indexedItemIds.Add(entry.Id))
                 continue;
+
+            itemIdsInFileOrder.Add(entry.Id);
 
             if (!categories.TryGetValue(entry.CategoryId, out var categoryItemIds))
                 categories.Add(entry.CategoryId, categoryItemIds = []);
@@ -118,5 +126,6 @@ public class CoinStoreItemCollection : ObservableConcurrentDictionary<int, ItemD
         }
 
         _categoryPositions = categoryPositions;
+        _itemIdsInFileOrder = itemIdsInFileOrder.ToArray();
     }
 }

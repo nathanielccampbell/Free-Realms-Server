@@ -74,14 +74,6 @@ public static class PlayerUpdatePacketItemDefinitionRequestHandler
                 clientItemDefinitions.Add(clientItemDefinition);
         }
 
-        using var writer = new PacketWriter();
-
-        writer.Write(clientItemDefinitions);
-
-        var playerUpdatePacketItemDefinitions = new PlayerUpdatePacketItemDefinitions();
-
-        playerUpdatePacketItemDefinitions.Payload = writer.Buffer;
-
-        player.SendTunneled(playerUpdatePacketItemDefinitions);
+        player.SendTunneled(ItemDefinitionHelper.CreateItemDefinitionsPacket(clientItemDefinitions));
     }
 }
