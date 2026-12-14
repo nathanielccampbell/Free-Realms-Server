@@ -20,13 +20,101 @@
   <x:String x:Key="Text.Title" xml:space="preserve">Launcher</x:String>
   <x:String x:Key="Text.Main.Relaunching" xml:space="preserve">Relaunching...</x:String>
   <x:String x:Key="Text.Main.NoUpdatesFound" xml:space="preserve">No Updates Found! Launcher is up-to-date.</x:String>
-  <x:String x:Key="Text.Main.Downloading" xml:space="preserve">>Downloading Update {0}... ({1}%)</x:String>
+  <x:String x:Key="Text.Main.Downloading" xml:space="preserve">Downloading update {0}… ({1}%)</x:String>
   <x:String x:Key="Text.Main.CheckingForUpdates" xml:space="preserve">Checking For Updates...</x:String>
   <x:String x:Key="Text.Main.UpdateError" xml:space="preserve">Error checking for updates.</x:String>
   <x:String x:Key="Text.Main.CheckingForUpdatesToolTip" xml:space="preserve">Check For Updates</x:String>
   <x:String x:Key="Text.Main.Error" xml:space="preserve">Oops :( We hit a roadblock...</x:String>
   <x:String x:Key="Text.Main.Info" xml:space="preserve">Good news!</x:String>
   <x:String x:Key="Text.Main.AddServer" xml:space="preserve">Add Server</x:String>
+
+  <!-- Lodge layout (launcher_redesign/HANDOFF.md section 8) -->
+  <x:String x:Key="Text.Lodge.Wordmark" xml:space="preserve">Evergrove</x:String>
+  <x:String x:Key="Text.Lodge.Realms" xml:space="preserve">REALMS</x:String>
+  <x:String x:Key="Text.Lodge.AddServer" xml:space="preserve">Add a server</x:String>
+  <x:String x:Key="Text.Lodge.NotSignedIn" xml:space="preserve">Not signed in</x:String>
+  <x:String x:Key="Text.Lodge.SignIn" xml:space="preserve">Sign in</x:String>
+  <x:String x:Key="Text.Lodge.Register" xml:space="preserve">Register</x:String>
+  <x:String x:Key="Text.Lodge.Forget" xml:space="preserve">Forget</x:String>
+  <x:String x:Key="Text.Lodge.Forget.Tooltip" xml:space="preserve">Stop remembering this username on this PC</x:String>
+  <x:String x:Key="Text.Lodge.SignIn.Tooltip" xml:space="preserve">Signing in starts the game: the game files are checked first, then you enter your password</x:String>
+  <x:String x:Key="Text.Lodge.Refresh.Tooltip" xml:space="preserve">Click again to check the server now</x:String>
+  <x:String x:Key="Text.Lodge.Tagline" xml:space="preserve">A creative-housing server for Free Realms.</x:String>
+  <x:String x:Key="Text.Lodge.InTheGrove" xml:space="preserve">IN THE GROVE</x:String>
+  <x:String x:Key="Text.Lodge.FirstTime" xml:space="preserve">FIRST TIME HERE</x:String>
+  <x:String x:Key="Text.Lodge.AboutServer" xml:space="preserve">ABOUT THIS SERVER</x:String>
+  <x:String x:Key="Text.Lodge.Feature1.Title" xml:space="preserve">1,700+ building pieces</x:String>
+  <x:String x:Key="Text.Lodge.Feature1.Body" xml:space="preserve">Every one of them free to place.</x:String>
+  <x:String x:Key="Text.Lodge.Feature2.Title" xml:space="preserve">Free lots</x:String>
+  <x:String x:Key="Text.Lodge.Feature2.Body" xml:space="preserve">Claim a plot and start building.</x:String>
+  <x:String x:Key="Text.Lodge.Feature3.Title" xml:space="preserve">Friends to visit</x:String>
+  <x:String x:Key="Text.Lodge.Feature3.Body" xml:space="preserve">Tour other players’ homes.</x:String>
+  <x:String x:Key="Text.Lodge.Step1.Title" xml:space="preserve">Register an account</x:String>
+  <x:String x:Key="Text.Lodge.Step1.Body" xml:space="preserve"> from the panel at the bottom left.</x:String>
+  <x:String x:Key="Text.Lodge.Step2.Title" xml:space="preserve">Get the game files</x:String>
+  <x:String x:Key="Text.Lodge.Step2.Body" xml:space="preserve"> — about 850 MB, or point to a Free Realms folder you already have.</x:String>
+  <x:String x:Key="Text.Lodge.Step3.Title" xml:space="preserve">Press Play</x:String>
+  <x:String x:Key="Text.Lodge.Step3.Body" xml:space="preserve"> and sign in.</x:String>
+  <x:String x:Key="Text.Lodge.NotInstalled" xml:space="preserve">Game files not installed</x:String>
+  <x:String x:Key="Text.Lodge.UseExistingFolder" xml:space="preserve">Use an existing Free Realms folder</x:String>
+  <x:String x:Key="Text.Lodge.InstallOptions" xml:space="preserve">Install options</x:String>
+  <!-- Dialogs (HANDOFF section 5) -->
+  <x:String x:Key="Text.Lodge.Close" xml:space="preserve">Close</x:String>
+  <x:String x:Key="Text.Lodge.Username" xml:space="preserve">Username</x:String>
+  <x:String x:Key="Text.Lodge.Password" xml:space="preserve">Password</x:String>
+  <x:String x:Key="Text.Lodge.ConfirmPassword" xml:space="preserve">Confirm password</x:String>
+  <x:String x:Key="Text.Lodge.NoAccount" xml:space="preserve">No account yet?</x:String>
+  <x:String x:Key="Text.Lodge.AlreadyRegistered" xml:space="preserve">Already registered?</x:String>
+  <x:String x:Key="Text.Lodge.Register.Title" xml:space="preserve">Create an account</x:String>
+  <x:String x:Key="Text.Lodge.Register.Subtitle" xml:space="preserve">This account is for {0} only.</x:String>
+  <x:String x:Key="Text.Lodge.CreateAccount" xml:space="preserve">Create account</x:String>
+  <x:String x:Key="Text.Lodge.AddServer.Title" xml:space="preserve">Add a server</x:String>
+  <x:String x:Key="Text.Lodge.AddServer.Help" xml:space="preserve">Get the address from whoever runs the server.</x:String>
+  <x:String x:Key="Text.Lodge.AddServer.Address" xml:space="preserve">Server address</x:String>
+  <x:String x:Key="Text.Lodge.AddServer.Placeholder" xml:space="preserve">https://example.com</x:String>
+  <x:String x:Key="Text.Lodge.AddServer.Button" xml:space="preserve">Add server</x:String>
+  <!-- Install options menu and the Remove server confirm (HANDOFF section 7) -->
+  <x:String x:Key="Text.Lodge.Menu.UseExisting" xml:space="preserve">Use an existing Free Realms folder…</x:String>
+  <x:String x:Key="Text.Lodge.Menu.UseOwn" xml:space="preserve">Use the launcher's own folder</x:String>
+  <x:String x:Key="Text.Lodge.Menu.OpenFolder" xml:space="preserve">Open game folder</x:String>
+  <x:String x:Key="Text.Lodge.Menu.Repair" xml:space="preserve">Check and repair game files</x:String>
+  <x:String x:Key="Text.Lodge.Menu.Remove" xml:space="preserve">Remove server…</x:String>
+  <x:String x:Key="Text.Lodge.Remove.Title" xml:space="preserve">Remove {0}?</x:String>
+  <x:String x:Key="Text.Lodge.Remove.Body" xml:space="preserve">It leaves your server list, and its folder on this PC is deleted, with the game files and settings in it ({0} MB). This can't be undone.</x:String>
+  <x:String x:Key="Text.Lodge.Remove.OwnFolder" xml:space="preserve">Your own game folder isn't touched: {0}</x:String>
+  <x:String x:Key="Text.Lodge.Remove.Button" xml:space="preserve">Remove and delete {0} MB</x:String>
+  <!-- Settings: the controls that lived on the old empty home screen -->
+  <x:String x:Key="Text.Settings.About.Version" xml:space="preserve">Launcher version {0}</x:String>
+  <x:String x:Key="Text.Settings.About.CheckUpdates" xml:space="preserve">Check for updates</x:String>
+  <!-- Action bar states (HANDOFF section 6). {0} and {1} are numbers or the server's name. -->
+  <x:String x:Key="Text.Lodge.Looking" xml:space="preserve">Looking for the game files…</x:String>
+  <x:String x:Key="Text.Lodge.DownloadSize" xml:space="preserve">{0} MB download</x:String>
+  <x:String x:Key="Text.Lodge.DownloadLeft" xml:space="preserve">{0} MB left to download</x:String>
+  <x:String x:Key="Text.Lodge.Checking" xml:space="preserve">Checking game files</x:String>
+  <x:String x:Key="Text.Lodge.FilesProgress" xml:space="preserve">{0} of {1} files</x:String>
+  <x:String x:Key="Text.Lodge.Downloading" xml:space="preserve">Downloading game files</x:String>
+  <x:String x:Key="Text.Lodge.MegabytesProgress" xml:space="preserve">{0} of {1} MB</x:String>
+  <x:String x:Key="Text.Lodge.Preparing" xml:space="preserve">Getting the game ready</x:String>
+  <x:String x:Key="Text.Lodge.Paused" xml:space="preserve">Download paused at {0} of {1} MB</x:String>
+  <x:String x:Key="Text.Lodge.Paused.Detail" xml:space="preserve">Resume carries on from the files already downloaded</x:String>
+  <x:String x:Key="Text.Lodge.Failed" xml:space="preserve">Download stopped at {0} of {1} MB</x:String>
+  <x:String x:Key="Text.Lodge.Failed.Detail" xml:space="preserve">Some files didn't download. Check your internet, then retry</x:String>
+  <x:String x:Key="Text.Lodge.ShowDetails" xml:space="preserve">Show details</x:String>
+  <x:String x:Key="Text.Lodge.Ready" xml:space="preserve">Ready to play</x:String>
+  <x:String x:Key="Text.Lodge.Ready.Detail" xml:space="preserve">Game files found</x:String>
+  <x:String x:Key="Text.Lodge.Ready.Checking" xml:space="preserve">Checking {0}…</x:String>
+  <x:String x:Key="Text.Lodge.OpenFolder" xml:space="preserve">Open game folder</x:String>
+  <x:String x:Key="Text.Lodge.Offline" xml:space="preserve">{0} is offline</x:String>
+  <x:String x:Key="Text.Lodge.Offline.Detail" xml:space="preserve">Play unlocks when the server is back</x:String>
+  <x:String x:Key="Text.Lodge.Discord" xml:space="preserve">Check the Discord</x:String>
+  <x:String x:Key="Text.Lodge.Unsupported" xml:space="preserve">{0} needs a newer launcher</x:String>
+  <x:String x:Key="Text.Lodge.Unsupported.Detail" xml:space="preserve">Play unlocks once the launcher is updated</x:String>
+  <x:String x:Key="Text.Lodge.Running" xml:space="preserve">{0} is running</x:String>
+  <x:String x:Key="Text.Lodge.Running.Detail" xml:space="preserve">Close the game to play again</x:String>
+  <x:String x:Key="Text.Lodge.Install" xml:space="preserve">Install</x:String>
+  <x:String x:Key="Text.Lodge.Pause" xml:space="preserve">Pause</x:String>
+  <x:String x:Key="Text.Lodge.Resume" xml:space="preserve">Resume</x:String>
+  <x:String x:Key="Text.Lodge.Retry" xml:space="preserve">Retry</x:String>
 
   <!-- Server Window -->
   <x:String x:Key="Text.Server.ClientFolder.Tooltip" xml:space="preserve">Open Client Directory</x:String>
@@ -51,7 +139,7 @@ If the game isn't there yet, Play downloads it (about 850 MB). Your other folder
   <x:String x:Key="Text.Login.Unauthorized" xml:space="preserve">Wrong username or password.</x:String>
   <x:String x:Key="Text.Login.Banned" xml:space="preserve">This account is banned.</x:String>
   <x:String x:Key="Text.Login.TooManyAttempts" xml:space="preserve">Too many login attempts. Try again in {0}.</x:String>
-  <x:String x:Key="Text.Login.RememberUsername" xml:space="preserve">Remember Username</x:String>
+  <x:String x:Key="Text.Login.RememberUsername" xml:space="preserve">Remember my username</x:String>
   <x:String x:Key="Text.Login.Loading" xml:space="preserve">Logging In...</x:String>
 
   <!-- Register -->
@@ -107,8 +195,8 @@ If the game isn't there yet, Play downloads it (about 850 MB). Your other folder
   <x:String x:Key="Text.ServerStatus.Online" xml:space="preserve">Online</x:String>
   <x:String x:Key="Text.ServerStatus.Locked" xml:space="preserve">Locked</x:String>
   <x:String x:Key="Text.ServerStatus.Offline" xml:space="preserve">Offline</x:String>
-  <x:String x:Key="Text.ServerStatus.UnsupportedVersion" xml:space="preserve">Unsupported</x:String>
-  <x:String x:Key="Text.ServerStatus.Refreshing" xml:space="preserve">Refreshing</x:String>
+  <x:String x:Key="Text.ServerStatus.UnsupportedVersion" xml:space="preserve">Needs a newer launcher</x:String>
+  <x:String x:Key="Text.ServerStatus.Refreshing" xml:space="preserve">Checking…</x:String>
   <x:String x:Key="Text.OnlinePlayers" xml:space="preserve">Player Count: </x:String>
 
   <!-- Add Server -->
@@ -119,7 +207,7 @@ If the game isn't there yet, Play downloads it (about 850 MB). Your other folder
   <x:String x:Key="Text.Add_Server.HttpsRequired" xml:space="preserve">The address must start with https:// (plain http:// only works on your own network).</x:String>
 
   <!-- Delete Server -->
-  <x:String x:Key="Text.Delete_Server" xml:space="preserve">Delete Server</x:String>
+  <x:String x:Key="Text.Delete_Server" xml:space="preserve">Delete this server?</x:String>
   <x:String x:Key="Text.Delete_Server.Loading" xml:space="preserve">Deleting Server...</x:String>
   <x:String x:Key="Text.Delete_Server.Confirm" xml:space="preserve">Are you sure you want to delete the server? This cannot be undone.</x:String>
 
@@ -136,6 +224,6 @@ If the game isn't there yet, Play downloads it (about 850 MB). Your other folder
   <x:String x:Key="Text.Settings.General.ParallelDownloads.Tooltip" xml:space="preserve">Number of parallel downloads. Higher values are faster on faster connections/SSDs but are more resource-intensive. Maximum recommended is your CPU core count; the default is half that.</x:String>
 
   <!-- Logs -->
-  <x:String x:Key="Text.Logs" xml:space="preserve">Open Logs</x:String>
+  <x:String x:Key="Text.Logs" xml:space="preserve">Open logs</x:String>
 
 </ResourceDictionary>

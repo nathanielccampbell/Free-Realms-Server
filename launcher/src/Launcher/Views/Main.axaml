@@ -10,14 +10,15 @@
         xmlns:v="using:Launcher.Views"
         xmlns:vm="using:Launcher.ViewModels"
         Title="{StaticResource Text.Title}"
-        Width="800"
-        Height="550"
-        MinWidth="800"
-        MinHeight="550"
-        d:DesignHeight="550"
-        d:DesignWidth="800"
+        Width="1160"
+        Height="690"
+        MinWidth="1160"
+        MinHeight="690"
+        d:DesignHeight="690"
+        d:DesignWidth="1160"
         x:DataType="vm:Main"
         CanResize="False"
+        FontFamily="{StaticResource FontDefault}"
         Icon="/App.ico"
         WindowStartupLocation="CenterScreen"
         mc:Ignorable="d">
@@ -28,258 +29,334 @@
 
   <!-- Background -->
   <Window.Background>
-    <StaticResource ResourceKey="Color.Window" />
+    <StaticResource ResourceKey="Color.Bg.Base" />
   </Window.Background>
 
-  <Grid ColumnDefinitions="200,*" RowDefinitions="*">
+  <Grid ColumnDefinitions="268,*" RowDefinitions="*">
 
-    <!-- The forest: a low sun, hills and two rows of pines (original artwork, the same scene as images/banner.svg) -->
-    <Canvas Grid.ColumnSpan="2"
-            Width="800"
-            Height="550"
-            HorizontalAlignment="Left"
-            VerticalAlignment="Top"
-            IsHitTestVisible="False">
-      <Rectangle Width="800"
-                 Height="550"
-                 Fill="{StaticResource Color.Forest.Sky}" />
-      <Ellipse Canvas.Left="736"
-               Canvas.Top="-26"
-               Width="80"
-               Height="80"
-               Fill="{StaticResource Color.Sun}"
-               Opacity="0.85" />
-      <Path Data="M0 380 C120 350 230 372 340 356 C460 338 570 366 690 350 C740 344 780 346 800 342 L800 550 L0 550 Z"
-            Fill="{StaticResource Color.Forest.Hills}"
-            Stretch="None" />
-      <Path Data="M210 396 L238 330 L266 396 Z M280 400 L314 312 L348 400 Z M520 394 L548 326 L576 394 Z M600 398 L636 300 L672 398 Z M720 396 L746 332 L772 396 Z"
-            Fill="{StaticResource Color.Forest.FarPines}"
-            Stretch="None" />
-      <Path Data="M0 440 C140 414 260 436 400 422 C540 408 680 436 800 418 L800 550 L0 550 Z"
-            Fill="{StaticResource Color.Forest.NearHills}"
-            Stretch="None" />
-      <Path Data="M240 470 L272 384 L304 470 Z M310 476 L348 366 L386 476 Z M640 470 L670 392 L700 470 Z M730 474 L762 380 L794 474 Z"
-            Fill="{StaticResource Color.Forest.NearPines}"
-            Stretch="None" />
-      <Path Data="M0 500 C200 488 420 506 800 492 L800 550 L0 550 Z"
-            Fill="{StaticResource Color.Window}"
-            Stretch="None" />
-    </Canvas>
+    <!-- Sidebar: wordmark, the realms (server) list, Add a server, then the account block pinned to the bottom -->
+    <Border Grid.Column="0"
+            Padding="20,26,20,20"
+            Background="{StaticResource Color.Bg.Rail}"
+            BorderBrush="{StaticResource Color.Border.Subtle}"
+            BorderThickness="0,0,1,0">
+      <Grid RowDefinitions="Auto,Auto,*,Auto">
 
-    <!-- Left Panel -->
-    <DockPanel Background="{StaticResource Color.Server}">
-
-      <!-- Header: the Evergrove leaf and wordmark, then the list's label -->
-      <StackPanel Margin="16,18,16,8"
-                  DockPanel.Dock="Top"
-                  Spacing="14">
-        <StackPanel HorizontalAlignment="Center"
-                    Orientation="Horizontal"
+        <!-- Wordmark: the Evergrove leaf (the app icon's mark) and the name; under it, launcher update progress -->
+        <StackPanel Grid.Row="0"
+                    Margin="4,0,0,28"
                     Spacing="8">
-          <Canvas Width="32"
-                  Height="32"
-                  VerticalAlignment="Center">
-            <Path Data="{StaticResource Icons.LeafStem}"
-                  Fill="#FFD9C38A"
-                  Stretch="None" />
-            <Path Data="{StaticResource Icons.Leaf}"
-                  Fill="{StaticResource Color.Accent1}"
-                  Stretch="None" />
-          </Canvas>
-          <TextBlock VerticalAlignment="Center"
-                     FontFamily="{StaticResource FontDisplay}"
-                     FontSize="26"
-                     FontWeight="Bold"
-                     Text="Evergrove" />
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Canvas Width="32"
+                    Height="32"
+                    VerticalAlignment="Center">
+              <Path Data="{StaticResource Icons.LeafStem}"
+                    Fill="#FFD9C38A"
+                    Stretch="None" />
+              <Path Data="{StaticResource Icons.Leaf}"
+                    Fill="{StaticResource Color.Accent1}"
+                    Stretch="None" />
+            </Canvas>
+            <TextBlock VerticalAlignment="Center"
+                       FontFamily="{StaticResource FontDisplay}"
+                       FontSize="30"
+                       FontWeight="Bold"
+                       Foreground="{StaticResource Color.Text.Primary}"
+                       Text="{StaticResource Text.Lodge.Wordmark}" />
+          </StackPanel>
+          <TextBlock AutomationProperties.LiveSetting="Polite"
+                     Classes="lodge-meta"
+                     FontSize="12"
+                     IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                     Text="{Binding Message, Mode=OneWay}"
+                     TextWrapping="Wrap" />
         </StackPanel>
-        <TextBlock Margin="4,0,0,0"
-                   FontFamily="{StaticResource FontDefault}"
-                   FontSize="12"
-                   FontWeight="SemiBold"
-                   Foreground="{StaticResource Color.Muted}"
-                   LetterSpacing="1.2"
-                   Text="{StaticResource Text.Servers}" />
-      </StackPanel>
 
-      <!-- Buttons -->
-      <StackPanel Margin="0,10,15,10"
-                  HorizontalAlignment="Center"
-                  DockPanel.Dock="Bottom"
-                  Orientation="Horizontal">
+        <TextBlock Grid.Row="1"
+                   Margin="4,0,0,10"
+                   Classes="lodge-label"
+                   Text="{StaticResource Text.Lodge.Realms}" />
 
-        <!-- Settings -->
-        <Button Classes="no_background"
-                Command="{Binding ShowSettingsCommand}"
-                ToolTip.Tip="{StaticResource Text.Settings}">
-          <Path Width="16"
-                Height="16"
-                Data="{StaticResource Icons.Settings}"
-                Stretch="Fill" />
-        </Button>
+        <!-- The list scrolls between the label and Add a server when there are many servers -->
+        <DockPanel Grid.Row="2" VerticalAlignment="Top">
+          <Button Height="44"
+                  Padding="0"
+                  HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Stretch"
+                  AutomationProperties.Name="{StaticResource Text.Lodge.AddServer}"
+                  Classes="lodge-ghost"
+                  Command="{Binding ShowAddServerCommand}"
+                  DockPanel.Dock="Bottom">
+            <Panel>
+              <Rectangle RadiusX="10"
+                         RadiusY="10"
+                         Stroke="{StaticResource Color.Border.Strong}"
+                         StrokeDashArray="3,2"
+                         StrokeThickness="1" />
+              <StackPanel Margin="14,0"
+                          HorizontalAlignment="Left"
+                          VerticalAlignment="Center"
+                          Orientation="Horizontal"
+                          Spacing="10">
+                <Viewbox Width="18" Height="18">
+                  <Path Classes="lodge-stroke" Data="{StaticResource Icons.Lodge.Plus}" />
+                </Viewbox>
+                <TextBlock FontSize="15"
+                           FontWeight="Normal"
+                           Foreground="{StaticResource Color.Text.Muted}"
+                           Text="{StaticResource Text.Lodge.AddServer}" />
+              </StackPanel>
+            </Panel>
+          </Button>
 
-        <!-- Check for Updates -->
-        <Button Classes="no_background"
-                Command="{Binding CheckForUpdatesCommand}"
-                IsVisible="{Binding $parent[Window].((vm:Main)DataContext).ActiveServer, Converter={x:Static ObjectConverters.IsNull}}"
-                ToolTip.Tip="{StaticResource Text.Main.CheckingForUpdatesToolTip}">
-          <Path Width="16"
-                Height="16"
-                Classes.rotating="{Binding CheckForUpdatesCommand.IsRunning}"
-                Data="{StaticResource Icons.Loading}"
-                Stretch="Fill" />
-        </Button>
+          <!-- The scrollbar sits in the sidebar's right margin, not over the cards -->
+          <ListBox x:Name="Realms"
+                   Margin="0,0,-12,0"
+                   Padding="0,0,12,0"
+                   Classes="lodge-realms"
+                   ItemsSource="{Binding Servers, Mode=TwoWay}"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                   SelectedItem="{Binding ActiveServer, Mode=TwoWay}"
+                   SelectionMode="Single,AlwaysSelected">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:Server">
+                <StackPanel Spacing="6">
+                  <TextBlock Classes="card-name"
+                             MaxLines="2"
+                             Text="{Binding Info.Name, Mode=OneWay}"
+                             TextTrimming="CharacterEllipsis"
+                             TextWrapping="Wrap"
+                             ToolTip.Tip="{Binding Info.Name, Mode=OneWay}" />
+                  <!-- Status: the word is always there, and only Online gets a filled dot (never colour alone) -->
+                  <StackPanel Orientation="Horizontal"
+                              Spacing="7"
+                              ToolTip.Tip="{StaticResource Text.Lodge.Refresh.Tooltip}">
+                    <Panel Width="8"
+                           Height="8"
+                           VerticalAlignment="Center">
+                      <Ellipse Fill="{StaticResource Color.Status.Online}" IsVisible="{Binding IsOpen}" />
+                      <Ellipse IsVisible="{Binding !IsOpen}"
+                               Stroke="{StaticResource Color.Text.Label}"
+                               StrokeThickness="1.5" />
+                    </Panel>
+                    <TextBlock Classes="lodge-meta" Text="{Binding Status, Mode=OneWay}" />
+                    <TextBlock Classes="lodge-separator" IsVisible="{Binding ShowPlayers}" />
+                    <TextBlock Classes="lodge-meta"
+                               IsVisible="{Binding ShowPlayers}"
+                               Text="{Binding OnlinePlayers, StringFormat='{}{0} playing', Mode=OneWay}" />
+                  </StackPanel>
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
 
-        <!-- Add Server -->
-        <Button Classes="flat primary"
-                Command="{Binding ShowAddServerCommand}"
-                FontFamily="{StaticResource FontDefault}">
-          <TextBlock FontSize="14" Text="{StaticResource Text.Main.AddServer}" />
-        </Button>
-      </StackPanel>
+        <!--
+          Account block, pinned to the bottom, for the selected server (accounts belong to a server). The launcher keeps
+          no signed-in state yet (project-notes/launcher-saved-login-tasks.md, task B): it shows the remembered username,
+          if any, and signing in happens at Play.
+        -->
+        <Border Grid.Row="3"
+                Margin="0,28,0,0"
+                Padding="0,18,0,0"
+                BorderBrush="{StaticResource Color.Border.Subtle}"
+                BorderThickness="0,1,0,0">
+          <Grid ColumnDefinitions="Auto,*,Auto">
+            <Border Grid.Column="0"
+                    Width="40"
+                    Height="40"
+                    Margin="0,0,12,0"
+                    Background="{StaticResource Color.Bg.Raised}"
+                    BorderBrush="{StaticResource Color.Border.Strong}"
+                    BorderThickness="1"
+                    CornerRadius="20">
+              <Panel>
+                <Viewbox Width="20"
+                         Height="20"
+                         IsVisible="{Binding !ActiveServer.HasRememberedUsername, FallbackValue=True}">
+                  <Path Classes="lodge-stroke"
+                        Data="{StaticResource Icons.Lodge.Person}"
+                        Stroke="{StaticResource Color.Text.Label}" />
+                </Viewbox>
+                <!-- A remembered name isn't a signed-in account, so its initial stays muted (gold means signed in) -->
+                <TextBlock HorizontalAlignment="Center"
+                           FontSize="17"
+                           FontWeight="Bold"
+                           Foreground="{StaticResource Color.Text.Secondary}"
+                           IsVisible="{Binding ActiveServer.HasRememberedUsername, FallbackValue=False}"
+                           Text="{Binding ActiveServer.AccountInitial, FallbackValue=''}" />
+              </Panel>
+            </Border>
 
-      <!-- Server List -->
-      <ListBox Background="Transparent"
-               ItemsSource="{Binding Servers, Mode=TwoWay}"
-               SelectedItem="{Binding ActiveServer, Mode=TwoWay}"
-               SelectionMode="Toggle">
-        <ListBox.ItemTemplate>
-          <DataTemplate x:DataType="vm:Server">
-            <TextBlock HorizontalAlignment="Stretch"
-                       VerticalAlignment="Center"
-                       FontFamily="{StaticResource FontDefault}"
-                       FontSize="15"
-                       FontWeight="SemiBold"
-                       Text="{Binding Info.Name, Mode=OneWay}"
-                       TextTrimming="CharacterEllipsis"
-                       TextWrapping="NoWrap" />
-          </DataTemplate>
-        </ListBox.ItemTemplate>
-        <ListBox.Styles>
-          <Style Selector="ListBoxItem">
-            <Setter Property="Margin" Value="10,2" />
-            <Setter Property="Padding" Value="12,10" />
-            <Setter Property="CornerRadius" Value="10" />
-          </Style>
-          <Style Selector="ListBoxItem:selected /template/ ContentPresenter">
-            <Setter Property="Background" Value="{StaticResource Color.Selected}" />
-            <Setter Property="BorderBrush" Value="{StaticResource Color.FieldBorder}" />
-            <Setter Property="BorderThickness" Value="1" />
-          </Style>
-          <Style Selector="ListBoxItem:selected:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="{StaticResource Color.Selected}" />
-          </Style>
-          <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter">
-            <Setter Property="Cursor" Value="Hand" />
-          </Style>
-        </ListBox.Styles>
-      </ListBox>
-    </DockPanel>
+            <!-- Nothing remembered: Not signed in, Sign in and Register -->
+            <StackPanel Grid.Column="1"
+                        VerticalAlignment="Center"
+                        IsVisible="{Binding !ActiveServer.HasRememberedUsername, FallbackValue=True}"
+                        Spacing="2">
+              <TextBlock FontSize="15"
+                         Foreground="{StaticResource Color.Text.Primary}"
+                         Text="{StaticResource Text.Lodge.NotSignedIn}" />
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Button Classes="lodge-link"
+                        Command="{Binding ActiveServer.SignInCommand, FallbackValue={x:Null}}"
+                        ToolTip.Tip="{StaticResource Text.Lodge.SignIn.Tooltip}">
+                  <TextBlock Text="{StaticResource Text.Lodge.SignIn}" />
+                </Button>
+                <TextBlock Classes="lodge-separator" />
+                <Button Classes="lodge-link" Command="{Binding ActiveServer.RegisterCommand, FallbackValue={x:Null}}">
+                  <TextBlock Text="{StaticResource Text.Lodge.Register}" />
+                </Button>
+              </StackPanel>
+            </StackPanel>
 
-    <!-- Divider -->
-    <Rectangle Grid.Column="0"
-               Width="1"
-               HorizontalAlignment="Right"
-               VerticalAlignment="Stretch"
-               Fill="{StaticResource Color.Border}"
-               Opacity="0.2" />
+            <!-- A remembered username: the name, Sign in and Forget -->
+            <StackPanel Grid.Column="1"
+                        VerticalAlignment="Center"
+                        IsVisible="{Binding ActiveServer.HasRememberedUsername, FallbackValue=False}"
+                        Spacing="2">
+              <TextBlock FontSize="15"
+                         FontWeight="Bold"
+                         Foreground="{StaticResource Color.Text.Primary}"
+                         Text="{Binding ActiveServer.RememberedUsername, FallbackValue=''}"
+                         TextTrimming="CharacterEllipsis"
+                         ToolTip.Tip="{Binding ActiveServer.RememberedUsername, FallbackValue=''}" />
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Button Classes="lodge-link"
+                        Command="{Binding ActiveServer.SignInCommand, FallbackValue={x:Null}}"
+                        ToolTip.Tip="{StaticResource Text.Lodge.SignIn.Tooltip}">
+                  <TextBlock Text="{StaticResource Text.Lodge.SignIn}" />
+                </Button>
+                <TextBlock Classes="lodge-separator" />
+                <Button Classes="lodge-link"
+                        Command="{Binding ActiveServer.ForgetUsernameCommand, FallbackValue={x:Null}}"
+                        ToolTip.Tip="{StaticResource Text.Lodge.Forget.Tooltip}">
+                  <TextBlock Text="{StaticResource Text.Lodge.Forget}" />
+                </Button>
+              </StackPanel>
+            </StackPanel>
+            <Button Grid.Column="2"
+                    Margin="12,0,0,0"
+                    VerticalAlignment="Center"
+                    AutomationProperties.Name="{StaticResource Text.Settings}"
+                    Classes="lodge-icon"
+                    Command="{Binding ShowSettingsCommand}"
+                    ToolTip.Tip="{StaticResource Text.Settings}">
+              <Viewbox Width="20" Height="20">
+                <Path Classes="lodge-stroke" Data="{StaticResource Icons.Lodge.Sliders}" />
+              </Viewbox>
+            </Button>
+          </Grid>
+        </Border>
+      </Grid>
+    </Border>
 
-    <!-- Right Panel -->
-    <StackPanel Grid.Column="1"
-                Margin="15,0,0,10"
-                HorizontalAlignment="Left"
-                VerticalAlignment="Bottom">
-
-      <!-- Log Button -->
-      <Button Classes="flat primary"
-              Command="{Binding OpenLogsCommand}"
-              FontFamily="{StaticResource FontDefault}"
-              IsVisible="{Binding $parent[Window].((vm:Main)DataContext).ActiveServer, Converter={x:Static ObjectConverters.IsNull}}">
-        <TextBlock Text="{StaticResource Text.Logs}" />
-      </Button>
-
-      <!-- Delete Server Button -->
-      <Button Classes="flat primary"
-              Command="{Binding DeleteServerCommand}"
-              IsVisible="{Binding $parent[Window].((vm:Main)DataContext).ActiveServer, Converter={x:Static ObjectConverters.IsNotNull}}"
-              ToolTip.Tip="{StaticResource Text.Server.DeleteServer.Tooltip}">
-        <Path Width="16"
-              Height="16"
-              Data="{StaticResource Icons.Delete}"
-              Stretch="Fill" />
-      </Button>
-    </StackPanel>
-
-    <!-- Message Display -->
-    <TextBlock Grid.Row="0"
-               Grid.Column="1"
-               Margin="25"
-               HorizontalAlignment="Center"
-               VerticalAlignment="Bottom"
-               FontFamily="{StaticResource FontDefault}"
-               FontSize="13"
-               Text="{Binding Message, Mode=OneWay}" />
-
-    <!-- Version Label -->
-    <Label Grid.Row="0"
-           Grid.Column="1"
-           Margin="5"
-           HorizontalAlignment="Center"
-           VerticalAlignment="Bottom"
-           Content="{Binding Version, StringFormat='Version: {0}'}"
-           FontFamily="{StaticResource FontDefault}"
-           FontSize="13"
-           IsVisible="{Binding $parent[Window].((vm:Main)DataContext).ActiveServer, Converter={x:Static ObjectConverters.IsNull}}"
-           Opacity="0.5" />
-
-    <!-- Active Server View -->
+    <!-- The selected server: banner, content and action bar -->
     <v:Server Grid.Row="0"
               Grid.Column="1"
               DataContext="{Binding ActiveServer, Mode=TwoWay}"
               IsVisible="{Binding $parent[Window].((vm:Main)DataContext).ActiveServer, Converter={x:Static ObjectConverters.IsNotNull}}" />
 
-    <!-- Popups -->
+    <!--
+      Dialogs (HANDOFF section 5): one frame for every popup. The scrim takes every click behind it; Tab cycles inside
+      the panel; Esc and the Close button cancel (Views/Main.axaml.cs), except while the dialog is busy.
+    -->
     <Grid Grid.Row="0"
           Grid.ColumnSpan="2"
+          Classes="lodge-dialog-layer"
           IsVisible="{Binding Popup, Converter={x:Static ObjectConverters.IsNotNull}}">
 
-      <!-- Overlay -->
-      <Border Background="{StaticResource Color.Window}" Opacity="0.5" />
+      <Border Background="{StaticResource Color.Scrim}" Classes="lodge-scrim" />
 
-      <!-- Popup Content -->
-      <Grid Width="500"
-            HorizontalAlignment="Center"
-            VerticalAlignment="Center">
-        <ContentControl ClipToBounds="False"
-                        Content="{Binding Popup}"
-                        Opacity="0.9">
-          <ContentControl.DataTemplates>
-            <DataTemplate DataType="vm:Popup">
-              <Border Margin="8,0,8,8"
-                      Background="{StaticResource Color.Window}"
-                      BorderBrush="{StaticResource Color.Border}"
-                      BorderThickness="1"
-                      CornerRadius="10">
-                <StackPanel Margin="8" Orientation="Vertical">
+      <ContentControl HorizontalAlignment="Center"
+                      VerticalAlignment="Center"
+                      Content="{Binding Popup}">
+        <ContentControl.DataTemplates>
+          <DataTemplate DataType="vm:Popup">
+            <Border x:Name="DialogPanel"
+                    Width="{Binding DialogWidth}"
+                    Padding="32,30,32,28"
+                    AutomationProperties.Name="{Binding Title}"
+                    Background="{StaticResource Color.Bg.Dialog}"
+                    BorderBrush="{StaticResource Color.Border.Strong}"
+                    BorderThickness="1"
+                    BoxShadow="0 24 60 0 #73000000"
+                    Classes="lodge-dialog-panel"
+                    CornerRadius="14"
+                    KeyboardNavigation.TabNavigation="Cycle">
+              <Border.RenderTransform>
+                <ScaleTransform />
+              </Border.RenderTransform>
+              <Panel>
+                <StackPanel Spacing="16">
 
-                  <!-- Main View -->
-                  <ContentPresenter Margin="0,8"
-                                    Content="{Binding View}"
-                                    IsHitTestVisible="{Binding InProgress, Converter={x:Static BoolConverters.Not}}" />
-
-                  <!-- Progress Indicator -->
-                  <StackPanel IsVisible="{Binding InProgress}" Orientation="Vertical">
-                    <Rectangle Height="1" HorizontalAlignment="Stretch" />
-                    <TextBlock HorizontalAlignment="Center"
-                               FontFamily="{StaticResource FontDefault}"
-                               FontStyle="Italic"
-                               Text="{Binding ProgressDescription, Mode=OneWay}" />
+                  <!-- Title, and an optional line under it. The right margin keeps it clear of Close. -->
+                  <StackPanel Margin="0,0,36,0" Spacing="6">
+                    <TextBlock FontFamily="{StaticResource FontDisplay}"
+                               FontSize="34"
+                               FontWeight="Bold"
+                               Foreground="{StaticResource Color.Text.Primary}"
+                               LineHeight="36"
+                               Text="{Binding Title}"
+                               TextWrapping="Wrap" />
+                    <TextBlock Classes="lodge-body"
+                               IsVisible="{Binding HasSubtitle}"
+                               Text="{Binding Subtitle}" />
                   </StackPanel>
+
+                  <!--
+                    The dialog's own fields and buttons, built here from the popup's type; inert while it works. (Hosting
+                    a view object made in code hid its fields from screen readers' UI Automation.)
+                  -->
+                  <ContentControl Content="{Binding}" IsEnabled="{Binding !InProgress}">
+                    <ContentControl.DataTemplates>
+                      <DataTemplate DataType="vm:Login">
+                        <v:Login />
+                      </DataTemplate>
+                      <DataTemplate DataType="vm:Register">
+                        <v:Register />
+                      </DataTemplate>
+                      <DataTemplate DataType="vm:AddServer">
+                        <v:AddServer />
+                      </DataTemplate>
+                      <DataTemplate DataType="vm:DeleteServer">
+                        <v:DeleteServer />
+                      </DataTemplate>
+                    </ContentControl.DataTemplates>
+                  </ContentControl>
+
+                  <!-- What it's doing ("Logging In...", "Adding Server..."): Cancel and Esc wait for it -->
+                  <TextBlock HorizontalAlignment="Center"
+                             AutomationProperties.LiveSetting="Polite"
+                             Classes="lodge-meta"
+                             IsVisible="{Binding InProgress}"
+                             Text="{Binding ProgressDescription, Mode=OneWay}"
+                             TextWrapping="Wrap" />
                 </StackPanel>
-              </Border>
-            </DataTemplate>
-          </ContentControl.DataTemplates>
-        </ContentControl>
-      </Grid>
+
+                <!-- Close, top right (14 px from the panel's edge); last in the Tab order -->
+                <Button Width="44"
+                        Height="44"
+                        Margin="0,-16,-18,0"
+                        Padding="0"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Top"
+                        HorizontalContentAlignment="Center"
+                        VerticalContentAlignment="Center"
+                        AutomationProperties.Name="{StaticResource Text.Lodge.Close}"
+                        BorderThickness="0"
+                        Classes="lodge-ghost"
+                        Command="{Binding CancelCommand}"
+                        IsEnabled="{Binding !InProgress}"
+                        ToolTip.Tip="{StaticResource Text.Lodge.Close}">
+                  <Viewbox Width="18" Height="18">
+                    <Path Classes="lodge-stroke" Data="{StaticResource Icons.Lodge.Close}" />
+                  </Viewbox>
+                </Button>
+              </Panel>
+            </Border>
+          </DataTemplate>
+        </ContentControl.DataTemplates>
+      </ContentControl>
     </Grid>
 
     <!-- Notifications -->

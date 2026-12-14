@@ -63,4 +63,39 @@
       </DataTemplate>
     </Setter>
   </ControlTheme>
+
+  <!--
+    Lodge dialog fields (Resources/Lodge.axaml, TextBox.lodge-field): the field, then each error written out under it
+    in the warning colour, instead of a red icon with a tooltip.
+  -->
+  <ControlTheme x:Key="LodgeDataValidationErrors" TargetType="DataValidationErrors">
+    <Setter Property="Template">
+      <ControlTemplate TargetType="DataValidationErrors">
+        <DockPanel LastChildFill="True">
+          <ItemsControl Margin="2,6,0,0"
+                        DataContext="{TemplateBinding Owner}"
+                        DockPanel.Dock="Bottom"
+                        IsVisible="{Binding (DataValidationErrors.HasErrors)}"
+                        ItemsSource="{Binding (DataValidationErrors.Errors)}">
+            <ItemsControl.Styles>
+              <Style Selector="TextBlock">
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="FontWeight" Value="Normal" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+                <Setter Property="Foreground" Value="#FFF0A35E" />
+              </Style>
+            </ItemsControl.Styles>
+          </ItemsControl>
+          <ContentPresenter Name="PART_ContentPresenter"
+                            Padding="{TemplateBinding Padding}"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            Content="{TemplateBinding Content}"
+                            ContentTemplate="{TemplateBinding ContentTemplate}"
+                            CornerRadius="{TemplateBinding CornerRadius}" />
+        </DockPanel>
+      </ControlTemplate>
+    </Setter>
+  </ControlTheme>
 </ResourceDictionary>

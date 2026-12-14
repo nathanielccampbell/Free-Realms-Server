@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -18,14 +19,58 @@ public partial class DeleteServer : Popup
     [ObservableProperty]
     private ServerInfo info;
 
+    public override string Title => App.GetText("Text.Lodge.Remove.Title", Info.Name);
+
+    /// <summary>What gets deleted, with its size: the server's whole folder under the launcher's data folder.</summary>
+    public string Body { get; }
+
+    /// <summary>The player's own game folder, when they chose one: deletion never reaches it (see <see cref="OnDeleteServerAsync"/>).</summary>
+    public string? OwnFolderNote { get; }
+
+    public bool HasOwnFolderNote => OwnFolderNote is not null;
+
+    /// <summary>The confirm button names what it deletes (HANDOFF section 7).</summary>
+    public string ConfirmLabel { get; }
+
     public DeleteServer(ServerInfo info)
     {
         Info = info;
 
-        View = new Views.DeleteServer
+        var megabytes = Math.Round(FolderSize(Path.Combine(Constants.SavePath, Info.SavePath)) / (1024d * 1024d))
+            .ToString("N0", System.Globalization.CultureInfo.CurrentCulture);
+
+        Body = App.GetText("Text.Lodge.Remove.Body", megabytes);
+        ConfirmLabel = App.GetText("Text.Lodge.Remove.Button", megabytes);
+
+        // Only say the player's folder is safe when it really is outside the folder being deleted.
+        if (!string.IsNullOrEmpty(info.ClientDirectoryOverride) &&
+            !IsInside(info.ClientDirectoryOverride, Path.Combine(Constants.SavePath, Info.SavePath)))
         {
-            DataContext = this
-        };
+            OwnFolderNote = App.GetText("Text.Lodge.Remove.OwnFolder", info.ClientDirectoryOverride);
+        }
+    }
+
+    internal static bool IsInside(string path, string folder)
+    {
+        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)) + Path.DirectorySeparatorChar;
+        var parent = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)) + Path.DirectorySeparatorChar;
+
+        return full.StartsWith(parent, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+    }
+
+    private long FolderSize(string folder)
+    {
+        try
+        {
+            return Directory.Exists(folder)
+                ? new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.AllDirectories).Sum(file => file.Length)
+                : 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.Warn(ex, "Couldn't measure {Folder}.", folder);
+            return 0;
+        }
     }
 
     public override Task<bool> ProcessAsync()

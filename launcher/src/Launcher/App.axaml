@@ -25,6 +25,7 @@
   <Application.Styles>
     <FluentTheme />
     <StyleInclude Source="/Resources/Styles.axaml" />
+    <StyleInclude Source="/Resources/Lodge.axaml" />
     <StyleInclude Source="avares://LiveMarkdown.Avalonia/Styles.axaml" />
   </Application.Styles>
 

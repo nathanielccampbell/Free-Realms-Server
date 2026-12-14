@@ -43,6 +43,8 @@ public partial class Login : Popup
     public bool AutoFocusUsername => string.IsNullOrEmpty(Username);
     public bool AutoFocusPassword => !string.IsNullOrEmpty(Username) && string.IsNullOrEmpty(Password);
 
+    public override string Title => App.GetText("Text.Lodge.SignIn");
+
     public Login(Server server)
     {
         _server = server;
@@ -51,11 +53,6 @@ public partial class Login : Popup
 
         RememberUsername = _server.Info.RememberUsername;
         Username = RememberUsername ? _server.Info.Username ?? string.Empty : string.Empty;
-
-        View = new Views.Login
-        {
-            DataContext = this
-        };
     }
 
     // Handles changes to the "Remember Username" checkbox
@@ -67,12 +64,13 @@ public partial class Login : Popup
             _server.Info.Username = null;
 
         Settings.Instance.Save();
+        _server.NotifyAccountChanged();
     }
 
     [RelayCommand]
     public void Register()
     {
-        App.ShowPopup(new Register(_server));
+        App.ShowPopup(new Register(_server, fromSignIn: true));
     }
 
     public override async Task<bool> ProcessAsync()
@@ -117,6 +115,7 @@ public partial class Login : Popup
         _server.Info.Username = RememberUsername && !string.IsNullOrEmpty(Username) ? Username : null;
 
         Settings.Instance.Save();
+        _server.NotifyAccountChanged();
     }
 
     private async Task LaunchClientAsync(string sessionId, string? serverArguments)
