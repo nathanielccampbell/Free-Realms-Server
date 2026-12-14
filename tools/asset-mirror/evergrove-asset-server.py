@@ -20,6 +20,7 @@ import argparse
 import asyncio
 import os
 import signal
+import stat
 import sys
 import urllib.parse
 
@@ -35,20 +36,33 @@ REPORTS = {"SHA256SUMS", "MISSING.txt", "BAD.txt", "FAILED.txt", "SKIPPED-CODE.t
 REPLACEABLE = {"manifest.txt.z", "manifest.crc"}
 
 
+def is_plain_relative(relative):
+    """A path inside the folder: "/"-separated parts, none empty, "." or "..", and no backslash, NUL or line break."""
+    if any(c in relative for c in "\\\0\r\n"):
+        return False
+    return all(part not in ("", ".", "..") for part in relative.split("/"))
+
+
 def load_table(folder, prefix):
-    """URL path -> (file path, size), for every file SHA256SUMS lists."""
+    """
+    URL path -> (file path, size), for every file SHA256SUMS lists. A line naming a path that could leave the folder,
+    or anything but a regular file (a FIFO would stop the whole server in open()), is left out. The mirror and the
+    substitutes tool never write such a line; this keeps a mistake in the file from serving more than the copy.
+    """
     table = {}
     with open(os.path.join(folder, "SHA256SUMS"), encoding="utf-8") as sums:
         for line in sums:
             relative = line.rstrip("\n")[66:]
-            if not relative or relative in REPORTS:
+            if not relative or relative in REPORTS or not is_plain_relative(relative):
                 continue
             path = os.path.join(folder, *relative.split("/"))
             try:
-                size = os.path.getsize(path)
+                info = os.stat(path)
             except OSError:
                 continue
-            table[f"{prefix}/{relative}"] = (path, size)
+            if not stat.S_ISREG(info.st_mode):
+                continue
+            table[f"{prefix}/{relative}"] = (path, info.st_size)
     return table
 
 
@@ -149,8 +163,14 @@ class AssetServer:
                 try:
                     if not await self.respond(head, writer):
                         return
-                except (ConnectionError, OSError):
+                except Exception:
+                    # A client that goes away mid-answer (ConnectionError, OSError, or RuntimeError from a transport
+                    # that is closing) ends its connection quietly: an exception left to asyncio would write a
+                    # traceback to the journal for every such request.
                     return
+
+                # One connection's pipelined requests take turns with everyone else's, a request at a time.
+                await asyncio.sleep(0)
         finally:
             self.connections -= 1
             remaining = self.per_address[address] - 1
@@ -215,7 +235,8 @@ class AssetServer:
                 f"Connection: {'keep-alive' if keep_alive else 'close'}\r\n\r\n").encode("latin-1"))
             await writer.drain()
 
-            if method == "GET":
+            # sendfile refuses a count of 0 (ValueError), and an empty file has nothing to send.
+            if method == "GET" and size > 0:
                 await asyncio.get_running_loop().sendfile(writer.transport, file, 0, size)
 
         return keep_alive
