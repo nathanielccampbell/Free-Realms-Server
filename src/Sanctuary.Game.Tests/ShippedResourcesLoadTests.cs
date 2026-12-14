@@ -121,9 +121,10 @@ public sealed class ShippedResourcesLoadTests
                 Assert.IsTrue(bundle.Entries.All(entry => resourceManager.ClientItemDefinitions.ContainsKey(entry.MarketingItemId)),
                     $"New bundle {bundle.Id} holds an item without a definition, so the store never sends it.");
 
-            // A Coin Shop tile with no icon image set is blank. 28 of the 58 icon-less items, and 16887 (whose set has no
-            // images in the client), now use the set of the same creature or outfit (Nate's playtest, 2026-12-14). The other
-            // 30 had no good match and stay as they were, until someone picks one in game.
+            // A Coin Shop tile with no icon image set is blank (Nate's playtest, 2026-12-14). 58 coin store items had no
+            // icon and 16887 one whose set has no images in the client. 29 now use the set of the same creature or outfit;
+            // 10 more, the closest animal's (Nate's choice: the cows the Shaggy Cow's, the toads the Ghostly Toad's...);
+            // the other 20, with nothing close, are out of the Coin Shop until someone draws them.
             var pickedIcons = new Dictionary<int, int>
             {
                 [16887] = 6815, [17547] = 8694, [17561] = 8726, [17562] = 8725, [17563] = 8727,
@@ -132,6 +133,8 @@ public sealed class ShippedResourcesLoadTests
                 [79403] = 7660, [79404] = 7660, [79405] = 7660,
                 [17516] = 6923, [17518] = 6893, [17519] = 6893, [17533] = 6924, [17535] = 6892, [17539] = 6834,
                 [17543] = 293, [68954] = 6916, [68969] = 6916,
+                [2713] = 8746, [17523] = 7933, [17527] = 8629, [17532] = 6064, [17538] = 6869, [17552] = 6869,
+                [17555] = 5944, [17558] = 6927, [17559] = 6927, [17560] = 6927,
             };
 
             foreach (var (itemId, iconSetId) in pickedIcons)
@@ -140,10 +143,15 @@ public sealed class ShippedResourcesLoadTests
                 Assert.AreEqual(iconSetId, resourceManager.ClientItemDefinitions[itemId].Icon.Id, $"Item {itemId}'s icon.");
             }
 
-            var iconlessCoinStoreItems = resourceManager.CoinStoreItems.Keys
-                .Count(id => resourceManager.ClientItemDefinitions[id].Icon.Id == 0);
+            foreach (var hidden in new[] { 3067, 3068, 3069, 17524, 17525, 17526, 17528, 17534, 17540, 17541, 17542, 17545,
+                17546, 17548, 17549, 17550, 17551, 17553, 17565, 17566 })
+                Assert.IsFalse(resourceManager.CoinStoreItems.ContainsKey(hidden), $"{hidden} has no picture; it was taken out of the Coin Shop.");
 
-            Assert.IsTrue(iconlessCoinStoreItems <= 30, $"{iconlessCoinStoreItems} coin store items have no icon (30 expected).");
+            var iconlessCoinStoreItems = resourceManager.CoinStoreItems.Keys
+                .Where(id => resourceManager.ClientItemDefinitions[id].Icon.Id == 0)
+                .ToList();
+
+            Assert.AreEqual(0, iconlessCoinStoreItems.Count, "Coin store items with no icon: " + string.Join(", ", iconlessCoinStoreItems));
 
             // The Gateway loads the zone geometry next. Without it the server still starts, with one warning.
             logger.Warnings.Clear();

@@ -50508,7 +50508,10 @@
     "ModelName": "sasquatch_boss.adr",
     "CategoryId": 57,
     "NoSale": true,
-    "ForceDisablePreview": true
+    "ForceDisablePreview": true,
+    "Icon": {
+      "Id": 8746
+    }
   },
   {
     "Comment": "Bikini Hat",
@@ -314981,7 +314984,10 @@
     "CategoryId": 200,
     "MembersOnly": true,
     "NoSale": true,
-    "Rarity": 3
+    "Rarity": 3,
+    "Icon": {
+      "Id": 7933
+    }
   },
   {
     "Comment": "Ghostly Warthog",
@@ -315053,7 +315059,10 @@
     "CategoryId": 200,
     "MembersOnly": true,
     "NoSale": true,
-    "Rarity": 3
+    "Rarity": 3,
+    "Icon": {
+      "Id": 8629
+    }
   },
   {
     "Comment": "Billy Goat",
@@ -315152,7 +315161,10 @@
     "CategoryId": 200,
     "MembersOnly": true,
     "NoSale": true,
-    "Rarity": 3
+    "Rarity": 3,
+    "Icon": {
+      "Id": 6064
+    }
   },
   {
     "Comment": "Raven",
@@ -315273,7 +315285,10 @@
     "CategoryId": 200,
     "MembersOnly": true,
     "NoSale": true,
-    "Rarity": 3
+    "Rarity": 3,
+    "Icon": {
+      "Id": 6869
+    }
   },
   {
     "Comment": "Swamp Cray",
@@ -315537,7 +315552,10 @@
     "CategoryId": 200,
     "MembersOnly": true,
     "NoSale": true,
-    "Rarity": 3
+    "Rarity": 3,
+    "Icon": {
+      "Id": 6869
+    }
   },
   {
     "Comment": "Nanny Goat",
@@ -315594,7 +315612,10 @@
     "CategoryId": 200,
     "MembersOnly": true,
     "NoSale": true,
-    "Rarity": 3
+    "Rarity": 3,
+    "Icon": {
+      "Id": 5944
+    }
   },
   {
     "Comment": "Ghostly Snake",
@@ -315654,7 +315675,10 @@
     "CategoryId": 200,
     "MembersOnly": true,
     "NoSale": true,
-    "Rarity": 3
+    "Rarity": 3,
+    "Icon": {
+      "Id": 6927
+    }
   },
   {
     "Comment": "Black Toad",
@@ -315672,7 +315696,10 @@
     "CategoryId": 200,
     "MembersOnly": true,
     "NoSale": true,
-    "Rarity": 3
+    "Rarity": 3,
+    "Icon": {
+      "Id": 6927
+    }
   },
   {
     "Comment": "Purple Toad",
@@ -315690,7 +315717,10 @@
     "CategoryId": 200,
     "MembersOnly": true,
     "NoSale": true,
-    "Rarity": 3
+    "Rarity": 3,
+    "Icon": {
+      "Id": 6927
+    }
   },
   {
     "Comment": "Mini Tree Soldier",
