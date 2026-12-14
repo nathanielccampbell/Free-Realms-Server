@@ -16,7 +16,7 @@ GNU AGPL v3: see [LICENSE](LICENSE).
 | App id: the settings folder and the installer id. **Can't change once players have it installed** | `EvergroveLauncher` | `LauncherId`, same file |
 | Server address | `https://play.evergrove.fyi` | `DefaultServerUrl`, same file |
 | SHA-256 of `FreeRealms.exe`. **Empty: the launcher starts no game until it's set** | the official client's, `26cc1c52…` (must match `ClientPins.txt`) | `ClientExecutableSha256`, same file (see [the client pin](#the-client-pin)) |
-| Where launcher updates come from | `https://github.com/Lxzxrus/Free-Realms-Server` | `UpdateRepositoryUrl`, same file. The release workflow sets it to the repository it runs in |
+| Where launcher updates come from | `https://github.com/nathanielccampbell/Free-Realms-Server` | `UpdateRepositoryUrl`, same file. The release workflow sets it to the repository it runs in |
 | Server name and description shown in the launcher | `Free Realms Evergrove` | [server/servermanifest.xml](server/servermanifest.xml), on the server |
 | Where the files the game loads on the spot come from (Mining pictures, fishing hole zones), default server only. Empty: off | `http://play.evergrove.fyi:8080/assets` | `DefaultAssetUrl`, same file (see [tools/client-mods/precache](../tools/client-mods/precache/README.md)) |
 | Where players download the game client | The official OSFR client, repaired against the pins (no `<ClientUrl>`) | `OfficialClientUrl` in `Helpers/Constants.cs` |
