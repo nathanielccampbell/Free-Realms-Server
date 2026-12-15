@@ -48,11 +48,14 @@ public sealed class DbDeviceToken
     /// <summary>The whole family ends here, however often it's used. Copied unchanged to every replacement.</summary>
     public DateTime AbsoluteExpires { get; set; }
 
-    /// <summary>Set on every token of a family at once: by a logout, a reused old token, or the per-account cap.</summary>
+    /// <summary>
+    /// Set on every token of a family at once: by a logout, a reused old token or the per-account cap. Set on every
+    /// token of an account by a ban, or by a password sign-in that asks for it (<see cref="DeviceTokenRevocation"/>).
+    /// </summary>
     public DateTime? RevokedAt { get; set; }
 
     /// <summary>
-    /// The token that replaced this one. Not a foreign key: the daily purge can delete a current token before the
+    /// The token that replaced this one. Not a foreign key: the purge can delete a current token before the
     /// ones it replaced, and a link cleared by that would make a replaced token look current again.
     /// </summary>
     public ulong? ReplacedById { get; set; }

@@ -57,8 +57,11 @@ builder.Services.AddOptionsWithValidateOnStart<WebAPIOptions>()
             && tokens.MemoryLifetime > TimeSpan.Zero
             && tokens.SavedIdleLifetime > TimeSpan.Zero
             && tokens.SavedAbsoluteLifetime > TimeSpan.Zero
-            && tokens.RetryWindow >= TimeSpan.Zero,
-        "WebAPI:DeviceTokens needs lifetimes above zero, MaxPerAccount of at least 1 and a RetryWindow of zero or more. To turn device tokens off, set Enabled to false.")
+            && tokens.RetryWindow >= TimeSpan.Zero
+            && tokens.ReplacedRetention > TimeSpan.Zero
+            && tokens.ReplacedRetention >= tokens.RetryWindow
+            && tokens.MaxFamilyTokens >= 2,
+        "WebAPI:DeviceTokens needs lifetimes above zero, MaxPerAccount of at least 1, a RetryWindow of zero or more, a ReplacedRetention above zero and no shorter than RetryWindow, and MaxFamilyTokens of at least 2. To turn device tokens off, set Enabled to false.")
     .ValidateOnStart();
 
 var webAPIOptions = builder.Configuration.GetSection(WebAPIOptions.Section).Get<WebAPIOptions>() ?? new WebAPIOptions();

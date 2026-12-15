@@ -74,10 +74,11 @@ public class RateLimitOptions
 public class DeviceTokenOptions
 {
     /// <summary>
-    /// The off switch. When false, <c>/login</c> issues no token (and ignores <c>device</c>), and <c>/session</c>
-    /// answers 404, so launchers fall back to asking for the password. <c>/logout</c> keeps working.
+    /// The switch, off until it is set: nothing hands out tokens before a launcher that uses them is released. When
+    /// false, <c>/login</c> issues no token (and ignores <c>device</c>), and <c>/session</c> answers 404, so launchers
+    /// fall back to asking for the password. <c>/logout</c> keeps working.
     /// </summary>
-    public bool Enabled { get; set; } = true;
+    public bool Enabled { get; set; }
 
     /// <summary>How long a <c>"memory"</c> token's family lasts after the password was typed, however often it's used.</summary>
     public TimeSpan MemoryLifetime { get; set; } = TimeSpan.FromHours(12);
@@ -96,6 +97,20 @@ public class DeviceTokenOptions
     /// Only while the token that replaced it is still unused. Zero turns the retry off.
     /// </summary>
     public TimeSpan RetryWindow { get; set; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// How long a replaced token is remembered after it was replaced. Until then, sending it again revokes its whole
+    /// sign-in (two parties hold the chain); afterwards it is an unknown token, refused and nothing more. Longer
+    /// catches a copied token for longer; shorter keeps fewer rows.
+    /// </summary>
+    public TimeSpan ReplacedRetention { get; set; } = TimeSpan.FromDays(14);
+
+    /// <summary>
+    /// The most tokens one sign-in holds: its current one and the replaced ones still remembered. A PC that has
+    /// traded its token this often within <see cref="ReplacedRetention"/> is answered 429 at <c>/session</c> until
+    /// the oldest are forgotten; a password sign-in starts a new one at once. The default is about 28 Plays a day.
+    /// </summary>
+    public int MaxFamilyTokens { get; set; } = 400;
 }
 
 /// <summary>

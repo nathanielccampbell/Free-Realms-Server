@@ -20,4 +20,11 @@ public class LoginRequestModel
 
     /// <summary>What the launcher calls this PC. Display only.</summary>
     public string? Label { get; set; }
+
+    /// <summary>
+    /// With the right password, signs the account out of every PC first: every device token it has is revoked, and
+    /// the one this login asks for (if any) is the only one left. The way to cancel a sign-in on a PC the player no
+    /// longer has. Works with device tokens turned off too.
+    /// </summary>
+    public bool SignOutOthers { get; set; }
 }

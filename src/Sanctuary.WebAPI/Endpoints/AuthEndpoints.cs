@@ -137,8 +137,16 @@ public static class AuthEndpoints
         {
             _logger.LogWarning("Login failed, account is banned for username: {Username}", PacketLog.Text(request.Username, 64));
 
+            // A ban signs the account out of every PC, so no saved sign-in works again by itself when it ends.
+            await deviceTokens.RevokeAllAsync(dbContext, dbUser.Id, "the account is banned", cancellationToken);
+
             return Results.StatusCode(StatusCodes.Status403Forbidden);
         }
+
+        // Asked for by whoever just typed the right password: every other PC's sign-in ends here, before this
+        // login's own token (if it asks for one) is made.
+        if (request.SignOutOthers)
+            await deviceTokens.RevokeAllAsync(dbContext, dbUser.Id, "asked for at a password sign-in", cancellationToken);
 
         StartSession(dbUser);
 

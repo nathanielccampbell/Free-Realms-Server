@@ -15,11 +15,14 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using Sanctuary.Core.Helpers;
 using Sanctuary.Database;
 using Sanctuary.Database.Entities;
+using Sanctuary.WebAPI.Options;
+using Sanctuary.WebAPI.Security;
 
 using BC = BCrypt.Net.BCrypt;
 
@@ -70,6 +73,8 @@ internal sealed class WebAPIHost : WebApplicationFactory<Program>
             ["WebAPI:RateLimits:ImagePerMinute"] = "1000",
             ["WebAPI:RateLimits:SessionPerMinute"] = "1000",
             ["WebAPI:RateLimits:LogoutPerMinute"] = "1000",
+            // Off unless set (DeviceTokenOptions.Enabled); the tests about turning them off say so themselves.
+            ["WebAPI:DeviceTokens:Enabled"] = "true",
         };
 
         if (captureLogs)
@@ -192,6 +197,13 @@ internal sealed class WebAPIHost : WebApplicationFactory<Program>
     public Task<HttpResponseMessage> LogoutAsync(string? deviceToken, bool everywhere = false, string address = DefaultAddress)
     {
         return CreateClient(address).PostAsJsonAsync("/logout", new { deviceToken, everywhere });
+    }
+
+    /// <summary>One run of the purge, with the host's settings, as the background service runs it.</summary>
+    public Task<int> PurgeAsync()
+    {
+        return Services.GetRequiredService<DeviceTokenStore>().PurgeAsync(
+            Services.GetRequiredService<IOptionsMonitor<WebAPIOptions>>().CurrentValue.DeviceTokens, default);
     }
 
     public async Task<DatabaseContext> CreateDbContextAsync()

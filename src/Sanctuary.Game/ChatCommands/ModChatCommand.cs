@@ -159,15 +159,40 @@ public class ModChatCommand : IChatCommand
             .ExecuteUpdate(user => user
                 .SetProperty(u => u.LockedUntil, lockedUntil));
 
+        var signedOut = TryRevokeDeviceTokens(dbContext, targetUserId);
+
         if (_zoneManager.TryGetPlayer(targetName, out var targetPlayer))
             targetPlayer.Disconnect();
 
-        LogAction(invoker, "Ban", targetName, banUntilTime is null ? "Permanent" : $"Until: {banUntilTime:u}");
+        LogAction(invoker, "Ban", targetName, (banUntilTime is null ? "Permanent" : $"Until: {banUntilTime:u}")
+            + (signedOut ? string.Empty : ", saved sign-ins NOT revoked"));
+
+        if (!signedOut)
+            ChatHelper.SendSystemMessage(invoker, "The ban is set, but signing them out of their saved PCs failed. Tell an admin.");
 
         ChatHelper.SendSystemMessage(invoker, banUntilTime is null
             ? $"{targetName} has been banned permanently."
             : $"{targetName} has been banned until {banUntilTime:u}.");
         return true;
+    }
+
+    /// <summary>
+    /// A banned account is signed out of every PC, so that a saved sign-in (a device token) doesn't work again by itself
+    /// when the ban ends or is lifted: the player types the password again. The ban stands whatever happens here; false
+    /// if the sign-out failed.
+    /// </summary>
+    private static bool TryRevokeDeviceTokens(DatabaseContext dbContext, ulong userId)
+    {
+        try
+        {
+            DeviceTokenRevocation.RevokeAll(dbContext, userId, DateTime.UtcNow);
+            return true;
+        }
+        catch (Exception)
+        {
+            // Said to the staff member and written to the audit log by the caller.
+            return false;
+        }
     }
 
     private bool Unban(Player invoker, string[] args)

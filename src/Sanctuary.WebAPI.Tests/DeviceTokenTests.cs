@@ -452,12 +452,13 @@ public class DeviceTokenTests
     // ---- /session: refusals ----
 
     [TestMethod]
-    public async Task ABannedAccountIsRefusedAtSession()
+    public async Task ABannedAccountIsRefusedAtSessionAndSignedOutOfEveryPc()
     {
         using var host = new WebAPIHost();
         await host.StartAsync();
 
         var login = await host.LoginWithDeviceAsync("alice");
+        var otherPc = await host.LoginWithDeviceAsync("alice");
 
         await using (var dbContext = await host.CreateDbContextAsync())
         {
@@ -486,8 +487,14 @@ public class DeviceTokenTests
             await dbContext.SaveChangesAsync();
         }
 
-        // The ban replaced nothing, so the same token works once it's lifted.
-        await host.ExchangeAsync(login.DeviceToken!);
+        // A ban signs the account out of every PC: the token doesn't work again by itself once the ban is lifted, and
+        // neither does the one from another PC. The password does.
+        await AssertRefusedAsync(host, login.DeviceToken);
+        await AssertRefusedAsync(host, otherPc.DeviceToken);
+
+        using var password = await host.LoginAsync("alice");
+
+        Assert.AreEqual(HttpStatusCode.OK, password.StatusCode);
     }
 
     [TestMethod]
@@ -909,7 +916,17 @@ public class DeviceTokenTests
         using (var malformed = await host.CreateClient(WebAPIHost.DefaultAddress).PostAsync("/session", new StringContent($"{{\"deviceToken\":\"{bob}\",", Encoding.UTF8, "application/json")))
             Assert.AreEqual(HttpStatusCode.BadRequest, malformed.StatusCode);
 
-        await host.Services.GetRequiredService<DeviceTokenStore>().PurgeAsync(default);
+        // Looked up before the purge: the banned account was signed out, and the purge deletes revoked tokens.
+        Guid bannedFamily;
+
+        await using (var dbContext = await host.CreateDbContextAsync())
+        {
+            var hash = SHA256.HashData(Encoding.ASCII.GetBytes(bob));
+
+            bannedFamily = await dbContext.DeviceTokens.Where(x => x.TokenHash == hash).Select(x => x.FamilyId).SingleAsync();
+        }
+
+        await host.PurgeAsync();
 
         var entries = host.Logs!.Entries;
         var log = string.Join('\n', entries);
@@ -919,15 +936,6 @@ public class DeviceTokenTests
         Assert.Contains("Device token reused after it was replaced", log);
         Assert.IsTrue(entries.Any(x => x.Contains("Request starting") && x.Contains("/session")), "ASP.NET Core's own request lines are captured too");
         Assert.IsTrue(entries.Any(x => x.StartsWith("Debug Microsoft.AspNetCore", StringComparison.Ordinal)), "down to debug level");
-
-        Guid bannedFamily;
-
-        await using (var dbContext = await host.CreateDbContextAsync())
-        {
-            var hash = SHA256.HashData(Encoding.ASCII.GetBytes(bob));
-
-            bannedFamily = await dbContext.DeviceTokens.Where(x => x.TokenHash == hash).Select(x => x.FamilyId).SingleAsync();
-        }
 
         Assert.Contains(bannedFamily.ToString(), log, "log lines name the family instead");
 
@@ -957,10 +965,9 @@ public class DeviceTokenTests
     [TestMethod]
     public async Task ThePurgeDeletesOnlyTokensThatCanNeverWorkAgain()
     {
-        using var host = new WebAPIHost();
+        // Replaced tokens remembered for as long as a family can last, so this is about the other three kinds.
+        using var host = new WebAPIHost(new() { ["WebAPI:DeviceTokens:ReplacedRetention"] = "90.00:00:00" });
         await host.StartAsync();
-
-        var purge = host.Services.GetRequiredService<DeviceTokenStore>();
 
         // A family that stays in use: one current token, and two replaced ones kept as tripwires.
         var live = (await host.LoginWithDeviceAsync("alice", "saved")).DeviceToken!;
@@ -975,13 +982,13 @@ public class DeviceTokenTests
 
         (await host.LogoutAsync(signedOut)).Dispose();
 
-        Assert.AreEqual(2, await purge.PurgeAsync(default), "only the signed-out family goes at first");
+        Assert.AreEqual(2, await host.PurgeAsync(), "only the signed-out family goes at first");
 
         host.Time.Advance(TimeSpan.FromHours(13));
 
         var idle = (await host.LoginWithDeviceAsync("bob", "saved")).DeviceToken!;
 
-        Assert.AreEqual(2, await purge.PurgeAsync(default), "the memory family is past its absolute limit");
+        Assert.AreEqual(2, await host.PurgeAsync(), "the memory family is past its absolute limit");
 
         host.Time.Advance(TimeSpan.FromDays(29));
 
@@ -989,8 +996,8 @@ public class DeviceTokenTests
 
         host.Time.Advance(TimeSpan.FromDays(2));
 
-        Assert.AreEqual(1, await purge.PurgeAsync(default), "bob's saved token idled out");
-        Assert.AreEqual(0, await purge.PurgeAsync(default));
+        Assert.AreEqual(1, await host.PurgeAsync(), "bob's saved token idled out");
+        Assert.AreEqual(0, await host.PurgeAsync());
 
         await using (var dbContext = await host.CreateDbContextAsync())
             Assert.AreEqual(4, await dbContext.DeviceTokens.CountAsync(), "the live family keeps its replaced tokens");
@@ -1002,11 +1009,11 @@ public class DeviceTokenTests
         await AssertRefusedAsync(host, liveOld);
         await AssertRefusedAsync(host, live);
 
-        Assert.AreEqual(4, await purge.PurgeAsync(default));
+        Assert.AreEqual(4, await host.PurgeAsync());
 
         host.Time.Advance(TimeSpan.FromDays(90));
 
-        Assert.AreEqual(0, await purge.PurgeAsync(default));
+        Assert.AreEqual(0, await host.PurgeAsync());
     }
 
     [TestMethod]

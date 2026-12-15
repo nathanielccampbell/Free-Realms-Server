@@ -21,8 +21,14 @@ public enum DeviceTokenExchangeStatus
     /// <summary>Unknown, malformed, expired, revoked or reused. The caller is never told which.</summary>
     Refused,
 
-    /// <summary>The token is good but the account is banned. Nothing was replaced.</summary>
+    /// <summary>The token is good but the account is banned. Nothing was replaced, and the account is signed out on every PC.</summary>
     Banned,
+
+    /// <summary>
+    /// The token is good, but its sign-in has traded tokens as often as it may for now
+    /// (<see cref="DeviceTokenOptions.MaxFamilyTokens"/>). Nothing was replaced: the token works again later.
+    /// </summary>
+    TooMany,
 
     Exchanged
 }
@@ -32,6 +38,7 @@ public sealed record DeviceTokenExchange(DeviceTokenExchangeStatus Status)
 {
     public static readonly DeviceTokenExchange Refused = new(DeviceTokenExchangeStatus.Refused);
     public static readonly DeviceTokenExchange Banned = new(DeviceTokenExchangeStatus.Banned);
+    public static readonly DeviceTokenExchange TooMany = new(DeviceTokenExchangeStatus.TooMany);
 
     public ulong UserId { get; init; }
     public string Username { get; init; } = string.Empty;
@@ -52,6 +59,10 @@ public sealed record DeviceTokenExchange(DeviceTokenExchangeStatus Status)
 /// <item>A token that comes back after it was replaced means two parties hold the chain, so the whole family is
 /// revoked. The one exception is a single retry shortly after the exchange, for a launcher whose answer got
 /// lost, and only while the replacement has never been used.</item>
+/// <item>A replaced token is remembered for <see cref="DeviceTokenOptions.ReplacedRetention"/> after it was replaced,
+/// then forgotten (<see cref="PurgeAsync"/>): from then on it is an unknown token, refused without revoking anything.
+/// One sign-in holds at most <see cref="DeviceTokenOptions.MaxFamilyTokens"/> tokens, so the table is bounded by
+/// what the request limits let through in that time.</item>
 /// </list>
 /// Nothing here logs a token or its hash. Log lines carry the family id.
 /// </summary>
@@ -237,9 +248,24 @@ public sealed class DeviceTokenStore
 
         if (AuthEndpoints.IsBanned(user))
         {
-            _logger.LogWarning("Device token refused, account is banned. ( Family: {FamilyId}, User: {UserId} )", current.FamilyId, current.UserId);
+            // A ban signs the account out of every PC, so that nothing here works again by itself when it ends. Staff
+            // do this when they set the ban; this covers one set any other way.
+            await DeviceTokenRevocation.RevokeAllAsync(dbContext, user.Id, now, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+
+            _logger.LogWarning("Device token refused, account is banned; it is signed out on every PC. ( Family: {FamilyId}, User: {UserId} )", current.FamilyId, current.UserId);
 
             return DeviceTokenExchange.Banned;
+        }
+
+        // One sign-in holds at most so many tokens: its current one and the replaced ones still remembered. A PC that
+        // has traded its token that often within ReplacedRetention waits, with its token untouched.
+        if (await dbContext.DeviceTokens.CountAsync(x => x.FamilyId == current.FamilyId, cancellationToken) >= options.MaxFamilyTokens)
+        {
+            _logger.LogWarning("Device token not exchanged, its sign-in holds the most tokens it may ({Max}). ( Family: {FamilyId}, User: {UserId}, Address: {Address} )",
+                options.MaxFamilyTokens, current.FamilyId, current.UserId, address);
+
+            return DeviceTokenExchange.TooMany;
         }
 
         var token = NewToken(out var newHash);
@@ -322,6 +348,20 @@ public sealed class DeviceTokenStore
     /// <c>/session</c> does. <paramref name="everywhere"/> revokes every family of the account, and only a token
     /// that still works may ask for that.
     /// </summary>
+    /// <summary>
+    /// Signs an account out of every PC. For a password sign-in that asks for it, and for a banned account, whose
+    /// saved sign-ins must not work again by themselves when the ban ends.
+    /// </summary>
+    public async Task<int> RevokeAllAsync(DatabaseContext dbContext, ulong userId, string why, CancellationToken cancellationToken)
+    {
+        var revoked = await DeviceTokenRevocation.RevokeAllAsync(dbContext, userId, UtcNow(), cancellationToken);
+
+        if (revoked > 0)
+            _logger.LogInformation("Signed out on every PC, {Why}. ( User: {UserId}, Tokens: {Count} )", why, userId, revoked);
+
+        return revoked;
+    }
+
     public async Task RevokeAsync(string? token, bool everywhere, string address, CancellationToken cancellationToken)
     {
         if (!TryHash(token, out var hash))
@@ -347,9 +387,7 @@ public sealed class DeviceTokenStore
         {
             var userId = presented.UserId;
 
-            await dbContext.DeviceTokens
-                .Where(x => x.UserId == userId && x.RevokedAt == null)
-                .ExecuteUpdateAsync(x => x.SetProperty(t => t.RevokedAt, (DateTime?)now), cancellationToken);
+            await DeviceTokenRevocation.RevokeAllAsync(dbContext, userId, now, cancellationToken);
 
             _logger.LogInformation("Signed out on every PC. ( Family: {FamilyId}, User: {UserId}, Address: {Address} )", presented.FamilyId, userId, address);
 
@@ -360,20 +398,60 @@ public sealed class DeviceTokenStore
             _logger.LogInformation("Signed out. ( Family: {FamilyId}, User: {UserId}, Address: {Address} )", presented.FamilyId, presented.UserId, address);
     }
 
+    /// <summary>Tokens deleted by one statement of <see cref="PurgeAsync"/>.</summary>
+    public const int PurgeBatchSize = 500;
+
+    /// <summary>The most one <see cref="PurgeAsync"/> run deletes. The next run goes on from there.</summary>
+    public const int PurgeMaxPerRun = 200_000;
+
     /// <summary>
-    /// Deletes tokens that can never work again: revoked ones, whole families past their absolute expiry, and
-    /// current tokens that idled out. A replaced token is kept until its family's absolute expiry, so that an
-    /// old stolen copy still revokes the family when it turns up.
+    /// Deletes tokens that are no longer needed: revoked ones, whole families past their absolute expiry, current
+    /// tokens that idled out, and replaced tokens <see cref="DeviceTokenOptions.ReplacedRetention"/> after they were
+    /// replaced. Until then a replaced token is kept, so that an old stolen copy still revokes the family when it
+    /// turns up.
+    /// <para>
+    /// In small batches: the ids are found by a plain read, which takes no locks, and each delete names its rows by
+    /// primary key, so it locks only those. One statement over the whole table would hold every row it read until
+    /// it finished, and every sign-in and exchange would wait for it.
+    /// </para>
     /// </summary>
-    public async Task<int> PurgeAsync(CancellationToken cancellationToken)
+    public async Task<int> PurgeAsync(DeviceTokenOptions options, CancellationToken cancellationToken)
     {
         var now = UtcNow();
+        var replacedBefore = now - options.ReplacedRetention;
+        var deleted = 0;
 
         await using var dbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
 
-        return await dbContext.DeviceTokens
-            .Where(x => x.RevokedAt != null || x.AbsoluteExpires <= now || (x.ReplacedById == null && x.IdleExpires <= now))
-            .ExecuteDeleteAsync(cancellationToken);
+        while (deleted < PurgeMaxPerRun)
+        {
+            // A replaced token was replaced when it was last used. The one a retry gave up on was never used: it was
+            // replaced within the retry window of being issued.
+            var ids = await dbContext.DeviceTokens
+                .AsNoTracking()
+                .Where(x => x.RevokedAt != null
+                    || x.AbsoluteExpires <= now
+                    || (x.ReplacedById == null && x.IdleExpires <= now)
+                    || (x.ReplacedById != null && (x.LastUsed != null ? x.LastUsed <= replacedBefore : x.Created <= replacedBefore)))
+                .Select(x => x.Id)
+                .Take(PurgeBatchSize)
+                .ToListAsync(cancellationToken);
+
+            if (ids.Count == 0)
+                break;
+
+            var batch = await dbContext.DeviceTokens
+                .Where(x => ids.Contains(x.Id))
+                .ExecuteDeleteAsync(cancellationToken);
+
+            deleted += batch;
+
+            // Fewer found than asked for: that was the last of them. None deleted: someone else is deleting them.
+            if (ids.Count < PurgeBatchSize || batch == 0)
+                break;
+        }
+
+        return deleted;
     }
 
     private static Task<int> RevokeFamilyAsync(DatabaseContext dbContext, Guid familyId, DateTime now, CancellationToken cancellationToken)

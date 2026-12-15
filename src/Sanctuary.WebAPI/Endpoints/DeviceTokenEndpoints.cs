@@ -1,3 +1,4 @@
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -52,6 +53,15 @@ public static class DeviceTokenEndpoints
 
         // The answer may carry a credential: nothing between here and the launcher should keep a copy.
         context.Response.Headers.CacheControl = "no-store";
+
+        // A good token whose sign-in has traded tokens as often as it may for now: nothing was replaced. The oldest
+        // are forgotten as the hourly purge reaches them, so "later" is an hour at most at a time.
+        if (exchange.Status == DeviceTokenExchangeStatus.TooMany)
+        {
+            context.Response.Headers.RetryAfter = RateLimiting.RetryAfterSeconds(TimeSpan.FromHours(1));
+
+            return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+        }
 
         // 401 or 403 and nothing else: the answer never says why a token was refused.
         return exchange.Status switch
