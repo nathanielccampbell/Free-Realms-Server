@@ -234,8 +234,9 @@ public partial class Login : Popup
 
         window.Activate();
 
-        // A dialog busy with something else isn't interrupted; the message goes to the notifications instead.
-        if (App.IsPopupInProgress)
+        // An open dialog isn't replaced (it may hold what the player was typing); the message goes to the
+        // notifications instead.
+        if (App.IsPopupOpen)
             App.AddNotification(App.GetText("Text.Lodge.NoResources.Title"), true);
         else
             App.ShowPopup(new NotEnoughResources());

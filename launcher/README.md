@@ -204,7 +204,8 @@ Evergrove's "Deep Forest" look, the same as the repository's banner (`images/ban
 - **WebAPI contract:** login and register go through `Helpers/WebApiClient.cs`, with a clear message for each
   answer: wrong username or password, banned, name taken, too many attempts (with the wait), validation errors
   from the server, server down, and not HTTPS. `launchArguments` are passed through unchanged, split on spaces, so
-  the portrait upload token survives. The game is started without a shell, with each argument passed separately.
+  the portrait upload token survives. They stay last, with nothing after them: they end with an empty
+  `WebResources:GameCrashUrl=` (no browser at SOE's dead crash page), which only parses as empty at the end. The game is started without a shell, with each argument passed separately.
 - **HTTPS rule** (`Helpers/TransportPolicy.cs`) instead of a warning.
 - **Path checks** on the client manifest's file and folder names, and on server names.
 - **No client manifest means "use the local client"** instead of an error, so a server can work without hosting

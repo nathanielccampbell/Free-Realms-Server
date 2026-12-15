@@ -151,8 +151,8 @@ public partial class App : Application
         app._main.OnReceiveNotification(notice);
     }
 
-    /// <summary>Whether the open dialog is busy (signing in, adding a server...): <see cref="ShowPopup"/> then does nothing.</summary>
-    public static bool IsPopupInProgress => Current is App app && (app._main.Popup?.InProgress ?? false);
+    /// <summary>Whether a dialog is open (the player may be typing in it).</summary>
+    public static bool IsPopupOpen => Current is App app && app._main.Popup is not null;
 
     public static void ShowPopup(Popup popup, bool process = false)
     {

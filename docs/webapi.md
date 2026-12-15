@@ -139,7 +139,8 @@ Base URL: `https://<server>` (one setting). Requests and responses are JSON.
 
 - Pass `launchArguments` to the client **unchanged**, as separate arguments (split on spaces), along with
   `SessionId=<sessionId>`. It carries this login's portrait upload URL; a launcher that builds its own
-  `Portrait:UploadUrl` breaks portraits.
+  `Portrait:UploadUrl` breaks portraits. Keep them **last**, in order, with nothing after them: they end with
+  `WebResources:GameCrashUrl=`, an empty value that the client reads as the next argument if one follows.
 - The session id works once, within 5 minutes, for the Login server. Log in again for every launch.
 - Never store the password. Never retry a `401` or `429` on a timer: retries count as failures.
 - `run_client.py` treats any failed login as "account missing" and tries to register. That's fine for a
