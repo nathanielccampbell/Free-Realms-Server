@@ -61,6 +61,22 @@ public static class AuthEndpoints
         if (!MiniValidator.TryValidate(request, out var errors))
             return Results.ValidationProblem(errors);
 
+        // Trailing spaces have always found the account (the database ignores them when it compares), and launchers
+        // don't trim what was typed or remembered, so they are dropped here, once: the check, the lockout and the
+        // lookup all see the same name.
+        request.Username = AccountNames.TrimTrailingSpaces(request.Username);
+
+        // Only a name registration accepts can be an account (AccountNames), so any other name is answered like an
+        // unknown one, after as long, without looking it up.
+        if (!AccountNames.IsValid(request.Username))
+        {
+            BC.Verify(request.Password, _dummyPasswordHash.Value);
+
+            _logger.LogWarning("Login failed, not a name registration accepts: {Username}", PacketLog.Text(request.Username, 64));
+
+            return Results.Unauthorized();
+        }
+
         var address = ClientAddress.GetKey(context);
 
         // Checked before the password, so a locked-out attacker learns nothing from further guesses.
@@ -126,10 +142,25 @@ public static class AuthEndpoints
     }
 
     /// <summary>
-    /// The configured arguments plus this login's own portrait upload URL. The client sends portraits with no
-    /// credentials, so the signed token in the URL is what ties an upload to this user.
+    /// Empties the client's <c>[WebResources] GameCrashUrl</c>. When the game can't start (G25, "failed
+    /// ConstructDisplay3D", when another program holds the graphics card), it opens the player's browser at that URL
+    /// plus the error code: SOE's long-gone http://freerealms.station.sony.com knowledge base, which today's browsers warn
+    /// about. With the URL empty the client skips the browser and nothing else (FreeRealms.exe 0x008efad0 tests its
+    /// length before building the URL and calling ShellExecute; Nate's playtest, 2026-12-15). The launcher says what
+    /// went wrong instead.
     /// </summary>
-    internal static string? BuildLaunchArguments(WebAPIOptions options, string portraitUploadToken)
+    /// <remarks>
+    /// It must be the last argument. The client reads an argument's value up to the next space but skips spaces before
+    /// it, so an empty value anywhere else would take the next argument as its value (its command-line parser,
+    /// 0x006fe840 and 0x006fba40). Launchers put the server's arguments after their own, unchanged.
+    /// </remarks>
+    internal const string NoCrashPage = "WebResources:GameCrashUrl=";
+
+    /// <summary>
+    /// The configured arguments, this login's own portrait upload URL and, last, <see cref="NoCrashPage"/>. The client
+    /// sends portraits with no credentials, so the signed token in the URL is what ties an upload to this user.
+    /// </summary>
+    internal static string BuildLaunchArguments(WebAPIOptions options, string portraitUploadToken)
     {
         var arguments = new List<string>();
 
@@ -139,7 +170,9 @@ public static class AuthEndpoints
         if (!string.IsNullOrWhiteSpace(options.PortraitUploadUrl))
             arguments.Add($"Portrait:UploadUrl={options.PortraitUploadUrl.TrimEnd('/')}/{portraitUploadToken}");
 
-        return arguments.Count == 0 ? null : string.Join(' ', arguments);
+        arguments.Add(NoCrashPage);
+
+        return string.Join(' ', arguments);
     }
 
     private static async Task<IResult> RegisterHandlerAsync(

@@ -190,7 +190,7 @@ def main():
     sums = []
     for root, _, files in os.walk(destination):
         for file_name in files:
-            if file_name in ("SHA256SUMS", *reports.values()) or file_name.endswith(".part"):
+            if file_name in ("SHA256SUMS", "ALIASES.txt", "SUBSTITUTES-REPORT.txt", *reports.values()) or file_name.endswith(".part"):
                 continue
             full = os.path.join(root, file_name)
             with open(full, "rb") as file:

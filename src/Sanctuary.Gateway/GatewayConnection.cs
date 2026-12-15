@@ -15,6 +15,7 @@ using Sanctuary.Core.Configuration;
 using Sanctuary.Core.Cryptography;
 using Sanctuary.Core.Helpers;
 using Sanctuary.Core.IO;
+using Sanctuary.Core.Logging;
 using Sanctuary.Database;
 using Sanctuary.Database.Entities;
 using Sanctuary.Game;
@@ -33,7 +34,9 @@ namespace Sanctuary.Gateway;
 public class GatewayConnection : UdpConnection
 {
     private readonly ILogger _logger;
+    private readonly ClientLogAllowance _logAllowance = new();
     private readonly LoginClient _loginClient;
+    private ulong _loginSession;
     private readonly IZoneManager _zoneManager;
     private readonly GatewayServer _gatewayServer;
     private readonly GatewayServerOptions _options;
@@ -79,6 +82,19 @@ public class GatewayConnection : UdpConnection
         _cipher = new CipherCCM();
     }
 
+    public ulong LoginSession => _loginSession;
+
+    /// <summary>
+    /// Set when login asked to release this session. Runs at the end of <see cref="OnTerminated"/>, after the save,
+    /// so the next login of this character can't load data from before it.
+    /// </summary>
+    public Action? OnReleased { get; set; }
+
+    public void BeginLoginSession()
+    {
+        _loginSession = (ulong)Random.Shared.NextInt64(1, long.MaxValue);
+    }
+
     public void InitializeCipher(string key)
     {
         _cipher.Initialize(Encoding.ASCII.GetBytes(key));
@@ -94,9 +110,17 @@ public class GatewayConnection : UdpConnection
 
         _logger.LogInformation("{connection} disconnected. {reason} (most reliable data waiting for it at once: {pending} KiB)", this, reason, stats.MaxPendingBytes / 1024);
 
+        if (_logAllowance.HeldBack is var heldBack and > 0)
+            _logger.LogInformation("{connection}'s packets caused {count} more log lines that were held back.", this, heldBack);
+
         // Just in case check if player is null.
         if (Player is null)
+        {
+            OnReleased?.Invoke();
             return;
+        }
+
+        var characterId = GuidHelper.GetPlayerId(Player.Guid);
 
         // Whatever throws here (the save, with the database out of reach for a moment) is logged, and the player still
         // leaves their zone. Before, a throw skipped Player.Dispose, so they stayed in it as a ghost that nothing removed.
@@ -108,17 +132,35 @@ public class GatewayConnection : UdpConnection
 
             SendGuildMemberOffline();
 
-            _loginClient.SendCharacterLogout(GuidHelper.GetPlayerId(Player.Guid));
-
+            // Save before telling login the character is offline, so a quick re-login can't load the data from
+            // before this save (upstream OSFR PR #190).
             SavePlayerOnce();
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "{connection} failed while logging out character {characterId}.", this, GuidHelper.GetPlayerId(Player.Guid));
+            _logger.LogError(ex, "{connection} failed while logging out character {characterId}.", this, characterId);
         }
         finally
         {
-            Player.Dispose();
+            // Even when the save threw: a logout login never hears of leaves the character "already online" there.
+            try
+            {
+                _loginClient.SendCharacterLogout(characterId, _loginSession);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "{connection} failed to tell login that character {characterId} logged out.", this, characterId);
+            }
+
+            try
+            {
+                Player.Dispose();
+            }
+            finally
+            {
+                // Login waits for this before letting the character in again, so it must always run.
+                OnReleased?.Invoke();
+            }
         }
     }
 
@@ -169,7 +211,9 @@ public class GatewayConnection : UdpConnection
             return;
         }
 
-        OnHandlePacket(data.Slice(0, finalLength));
+        // Lines the handlers log while handling this packet count against this connection's share (ClientLogAllowance).
+        using (ClientLogScope.Enter(_logAllowance, this))
+            OnHandlePacket(data.Slice(0, finalLength));
     }
 
     private void OnHandlePacket(Span<byte> data)
@@ -720,6 +764,10 @@ public class GatewayConnection : UdpConnection
                 continue;
 
             clientItemDefinitions.Add(clientItemDefinition);
+
+            // The coin store push skips these: a definition the client gets again replaces the one it holds, and the
+            // player's own items, equipped ones included, already have theirs (FreeRealms.exe FUN_00a3c290).
+            Player.SentCoinStoreItemDefinitionIds.TryAdd(clientItemDefinition.Id);
         }
 
         using var writer = new PacketWriter();

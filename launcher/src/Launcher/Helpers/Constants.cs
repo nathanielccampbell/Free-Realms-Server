@@ -15,6 +15,9 @@ public static class Constants
     public const string ClientExecutableName = "FreeRealms.exe";
     public const string DirectXDownloadUrl = "https://www.microsoft.com/download/details.aspx?id=35";
 
+    /// <summary>Evergrove's Discord, linked from the action bar when the default server is offline.</summary>
+    public const string DiscordUrl = "https://discord.gg/5kX5hh7skx";
+
     /// <summary>
     /// The official Open Source Free Realms client download. Missing or changed client files are repaired from here, and
     /// written only if they match <see cref="ClientPinSet.Official"/>.

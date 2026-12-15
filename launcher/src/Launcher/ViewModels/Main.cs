@@ -33,7 +33,11 @@ public partial class Main : ObservableObject
     private string message = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(VersionText))]
     private SemanticVersion version = App.CurrentVersion;
+
+    /// <summary>"Launcher version 1.2.3", in Settings.</summary>
+    public string VersionText => App.GetText("Text.Settings.About.Version", Version);
 
     public AvaloniaList<Server> Servers { get; } = [];
     public AvaloniaList<Notification> Notifications { get; } = [];
@@ -60,7 +64,7 @@ public partial class Main : ObservableObject
         {
             var serverInfo = Settings.Instance.ServerInfoList[e.NewStartingIndex];
 
-            Servers.Add(new Server(serverInfo, this));
+            AddAndCheck(new Server(serverInfo, this));
         }
         else if (e.Action == NotifyCollectionChangedAction.Remove && e.OldStartingIndex != -1)
         {
@@ -75,7 +79,7 @@ public partial class Main : ObservableObject
     {
         foreach (var serverInfo in Settings.Instance.ServerInfoList)
         {
-            Servers.Add(new Server(serverInfo, this));
+            AddAndCheck(new Server(serverInfo, this));
         }
 
         if (Settings.Instance.ServerInfoList.Count == 0)
@@ -90,6 +94,29 @@ public partial class Main : ObservableObject
         CheckForUpdatesCommand.Execute(null);
     }
 
+    /// <summary>
+    /// Adds a server to the list and checks its status quietly, so every card in the sidebar shows Online, Offline or
+    /// Locked, not only the selected one. Errors only raise toasts for the selected server (<see cref="Server.OnShowAsync"/>).
+    /// </summary>
+    private void AddAndCheck(Server server)
+    {
+        Servers.Add(server);
+
+        _ = CheckQuietlyAsync(server);
+    }
+
+    private async Task CheckQuietlyAsync(Server server)
+    {
+        try
+        {
+            await server.RefreshStatusAsync(notify: false);
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn(ex, "The start-up status check failed for '{Name}'.", server.Info.Name);
+        }
+    }
+
     [RelayCommand]
     public Task CheckForUpdates() => App.CheckForUpdatesAsync();
 
@@ -98,7 +125,7 @@ public partial class Main : ObservableObject
     {
         var window = App.GetWindow();
 
-        var dialog = new Views.Settings();
+        var dialog = new Views.Settings(this);
         dialog.ShowDialog(window);
     }
 

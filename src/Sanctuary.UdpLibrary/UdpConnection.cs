@@ -139,11 +139,78 @@ public class UdpConnection : PriorityQueueMember
     // bytes reserved by fragmented packets being reassembled, across all reliable channels (see UdpParams.IncomingFragmentBytesMax)
     internal int IncomingFragmentBytes;
 
+    // set by RaiseIncomingPacketLimits; until then UdpParams.IncomingLogicalPacketMax and IncomingFragmentBytesMax apply
+    private volatile bool IncomingPacketLimitsRaised;
+
     // packets waiting in the manager's event queue for OnRoutePacket (see UdpParams.MaxQueuedPacketsPerConnection)
     internal int QueuedPackets;
 
     // memory those packets hold, as UdpManager.QueuedPacketCost counts it (see UdpParams.MaxQueuedBytesPerConnection)
     internal int QueuedBytes;
+
+    // set by RaiseStartingLimits; until then what UdpParams' Starting... settings say applies: lower queue limits, a
+    // smaller reliable window, and a time by which it must have been called
+    private volatile bool _startingLimitsRaised;
+
+    /// <summary>Whether a limit now in force on this connection is a starting one, lower than the full limit.</summary>
+    internal bool AtStartingQueueLimits =>
+        MaxQueuedPackets != UdpManager.Params.MaxQueuedPacketsPerConnection
+        || MaxQueuedBytes != UdpManager.Params.MaxQueuedBytesPerConnection;
+
+    /// <summary>
+    /// From now on this connection has the limits of any other, rather than the ones every connection starts with
+    /// (the <c>Starting...</c> settings of <see cref="Configuration.UdpParams"/>): it may have as much waiting for the
+    /// application (<see cref="Configuration.UdpParams.MaxQueuedPacketsPerConnection"/>), as much reliable data may
+    /// wait for it (<see cref="Configuration.UdpParams.ReliableOverflowBytes"/>), reliable packets may arrive as far
+    /// out of order as the channel allows, and it is no longer dropped at
+    /// <see cref="Configuration.UdpParams.StartingTimeout"/>. Call it once the application knows who is on the other
+    /// end, never before: the starting limits are what keeps a stranger from making the server hold much, or from
+    /// holding a place for long.
+    /// </summary>
+    public void RaiseStartingLimits()
+    {
+        _startingLimitsRaised = true;
+    }
+
+    // how soon a connection past its starting timeout, but with a packet still waiting for its handler, is looked at again
+    private const int StartingTimeoutRecheck = 250;
+
+    /// <summary>
+    /// The most reliable data that may wait for this connection now before it is disconnected for falling behind:
+    /// <see cref="Configuration.UdpParams.ReliableOverflowBytes"/>, or
+    /// <see cref="Configuration.UdpParams.StartingReliableOverflowBytes"/> if that is lower and the starting limits still
+    /// apply.  0 = no limit.
+    /// </summary>
+    internal int ReliableOverflowLimit => StartingOrFull(UdpManager.Params.StartingReliableOverflowBytes, UdpManager.Params.ReliableOverflowBytes);
+
+    /// <summary>
+    /// How far ahead of the next reliable packet it expects this connection takes one now: the channel's own
+    /// <paramref name="full"/> window, or <see cref="Configuration.UdpParams.StartingReliableWindow"/> if that is
+    /// smaller and the starting limits still apply.
+    /// </summary>
+    internal int IncomingReliableWindow(int full)
+    {
+        var starting = UdpManager.Params.StartingReliableWindow;
+
+        return _startingLimitsRaised || starting <= 0 ? full : Math.Min(starting, full);
+    }
+
+    /// <summary>The most packets this connection may have waiting for the application now; 0 = no limit.</summary>
+    internal int MaxQueuedPackets =>
+        StartingOrFull(UdpManager.Params.StartingMaxQueuedPacketsPerConnection, UdpManager.Params.MaxQueuedPacketsPerConnection);
+
+    /// <summary>The most memory those packets may hold now; 0 = no limit.</summary>
+    internal int MaxQueuedBytes =>
+        StartingOrFull(UdpManager.Params.StartingMaxQueuedBytesPerConnection, UdpManager.Params.MaxQueuedBytesPerConnection);
+
+    // the starting limit only ever lowers: it never loosens a full limit that is lower still, and 0 means there is none
+    private int StartingOrFull(int starting, int full)
+    {
+        if (_startingLimitsRaised || starting <= 0)
+            return full;
+
+        return full > 0 ? Math.Min(starting, full) : starting;
+    }
 
     // packets that failed their CRC check, waiting in the manager's event queue for OnCrcReject (see UdpManager.MaxQueuedCrcRejects)
     internal int QueuedCrcRejects;
@@ -891,6 +958,12 @@ public class UdpConnection : PriorityQueueMember
                     if (!reader.TryReadInt32(out var maxRawPacketSize))
                         return;
 
+                    // The manager ignores a first request that asks for less than the minimum (UdpParams.MinRawPacketSize)
+                    // before it makes a connection.  One that reaches a connection that already exists is ignored here,
+                    // whole: it neither changes this connection's packet size nor ends it.
+                    if (UdpManager.Params.MinRawPacketSize > 0 && maxRawPacketSize < UdpManager.Params.MinRawPacketSize)
+                        return;
+
                     var otherSideProtocolName = string.Empty;
 
                     if (otherSideProtocolVersion > 2 && data.Length > 14)
@@ -1450,6 +1523,33 @@ public class UdpConnection : PriorityQueueMember
                         nextSchedule = Math.Min(nextSchedule, UdpManager.Params.HandshakeTimeout - age);
                     }
 
+                    // A connection still at its starting limits has until UdpParams.StartingTimeout for the application
+                    // to raise them.  What it sends in the meantime doesn't count: it connected and never got as far as
+                    // the application knowing who it is.  One with a packet still waiting for its handler is left for
+                    // now: when handlers run from a queue that packet may be its login, held up behind the others, and it
+                    // is checked again once the queue has got to it.  (It can't keep one waiting by itself for long: the
+                    // starting queue limits bound what it may have there.)
+                    if (!_startingLimitsRaised && UdpManager.Params.StartingTimeout > 0 && Status == Status.Connected)
+                    {
+                        var age = ConnectionAge();
+
+                        if (age >= UdpManager.Params.StartingTimeout)
+                        {
+                            if (QueuedPackets == 0)
+                            {
+                                UdpManager.ReportStartingTimeout(this, age);
+                                InternalDisconnect(0, DisconnectReason.Timeout);
+                                return;
+                            }
+
+                            nextSchedule = Math.Min(nextSchedule, StartingTimeoutRecheck);
+                        }
+                        else
+                        {
+                            nextSchedule = Math.Min(nextSchedule, UdpManager.Params.StartingTimeout - age);
+                        }
+                    }
+
                     // sync clock if required
 
                     if (UdpManager.Params.ClockSyncDelay > 0)
@@ -1510,10 +1610,13 @@ public class UdpConnection : PriorityQueueMember
                     if (totalPendingBytes > ConnectionStats.MaxPendingBytes)
                         ConnectionStats.MaxPendingBytes = totalPendingBytes;
 
-                    if (UdpManager.Params.ReliableOverflowBytes != 0 && totalPendingBytes >= UdpManager.Params.ReliableOverflowBytes)
+                    // lower until the application has raised the starting limits: see UdpParams.StartingReliableOverflowBytes
+                    var overflowLimit = ReliableOverflowLimit;
+
+                    if (overflowLimit != 0 && totalPendingBytes >= overflowLimit)
                     {
                         UdpManager.Logger.LogWarning("Disconnecting {connection}: it fell behind, with {pending} KiB of reliable data waiting for it (the limit is {limit} KiB).",
-                            this, totalPendingBytes / 1024, UdpManager.Params.ReliableOverflowBytes / 1024);
+                            this, totalPendingBytes / 1024, overflowLimit / 1024);
 
                         InternalDisconnect(0, DisconnectReason.ReliableOverflow);
                         return;
@@ -1637,6 +1740,12 @@ public class UdpConnection : PriorityQueueMember
         // add 5ms to ensure that we are indeed slightly past the scheduled time
         UdpManager.SetPriority(this, UdpManager.CachedClock + nextSchedule + 5);
     }
+
+    /// <summary>
+    /// Reliable data waiting for this connection, sent but not yet acknowledged or not yet sent: what
+    /// <see cref="UdpParams.ReliableBacklogBytes"/> is measured against. For an application that paces a large send.
+    /// </summary>
+    public int PendingReliableBytes => TotalPendingBytes();
 
     private int TotalPendingBytes()
     {
@@ -1920,12 +2029,56 @@ public class UdpConnection : PriorityQueueMember
         }
     }
 
+    /// <summary>
+    /// From now on, packets from the other side may be as large as <see cref="Configuration.UdpParams.RaisedIncomingLogicalPacketMax"/>
+    /// and <see cref="Configuration.UdpParams.RaisedIncomingFragmentBytesMax"/> rather than the limits every connection
+    /// starts with. Call it once the application knows who is on the other end, never before: the lower starting limits are
+    /// what keeps a stranger from making the server hold large buffers. A packet already being reassembled keeps the
+    /// limit it was checked against.
+    /// </summary>
+    public void RaiseIncomingPacketLimits()
+    {
+        IncomingPacketLimitsRaised = true;
+    }
+
+    /// <summary>The largest packet the other side may send now, after reassembly from fragments.</summary>
+    internal int IncomingLogicalPacketMax
+    {
+        get
+        {
+            var udpParams = UdpManager.Params;
+
+            return IncomingPacketLimitsRaised
+                ? Math.Max(udpParams.IncomingLogicalPacketMax, udpParams.RaisedIncomingLogicalPacketMax)
+                : udpParams.IncomingLogicalPacketMax;
+        }
+    }
+
+    /// <summary>Bytes of fragmented packets the other side may have in reassembly at once now; 0 = no cap.</summary>
+    internal int IncomingFragmentBytesMax
+    {
+        get
+        {
+            var udpParams = UdpManager.Params;
+
+            // 0 means no cap, so raising never adds one
+            return IncomingPacketLimitsRaised && udpParams.IncomingFragmentBytesMax > 0
+                ? Math.Max(udpParams.IncomingFragmentBytesMax, udpParams.RaisedIncomingFragmentBytesMax)
+                : udpParams.IncomingFragmentBytesMax;
+        }
+    }
+
     public void Disconnect(int flushTimeout = 0)
     {
         lock (_guard)
         {
             InternalDisconnect(flushTimeout, DisconnectReason.Application);
         }
+    }
+
+    public long MillisecondsSinceLastReceive()
+    {
+        return LastReceive();
     }
 
     private UdpClockStamp LastReceive(UdpClockStamp useStamp)

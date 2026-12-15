@@ -19,6 +19,21 @@ public sealed record ClientCheckResult(IReadOnlyList<ClientFilePin> Bad, IReadOn
 }
 
 /// <summary>
+/// A quick look at a client folder by file size only (see <see cref="ClientVerifier.Survey"/>): enough to tell "not
+/// installed" or "partly downloaded" from "probably ready". It proves nothing about the contents; Play still checks.
+/// </summary>
+/// <param name="TotalBytes">The size of the whole official client.</param>
+/// <param name="MissingBytes">The size of the pinned files that are missing or have the wrong size.</param>
+/// <param name="MissingFiles">How many pinned files are missing or have the wrong size.</param>
+public sealed record ClientSurvey(long TotalBytes, long MissingBytes, int MissingFiles)
+{
+    public bool LooksComplete => MissingFiles == 0;
+
+    /// <summary>True when nothing of the client is there yet, as on a first install.</summary>
+    public bool IsEmpty => MissingBytes == TotalBytes;
+}
+
+/// <summary>
 /// Checks a client folder against the official pins, repairs it from the official client download, and moves code
 /// files that aren't part of the official client out of the folder. Code files are hashed on every check; the large
 /// data files only when their size or write time changed since they last passed (a cache kept outside the client
@@ -58,6 +73,33 @@ public sealed class ClientVerifier
         => sha256 == pin.Sha256 ||
            _acceptedVariants.TryGetValue(ClientPinSet.Normalize(pin.Path), out var variant) && sha256 == variant;
 
+    // A mod may change a file's length (the scripts patch inserts code), so a file with an accepted variant can't be
+    // judged by its size: its hash decides. Never a code file (the constructor refuses one).
+    private bool HasVariant(ClientFilePin pin) => _acceptedVariants.ContainsKey(ClientPinSet.Normalize(pin.Path));
+
+    /// <summary>
+    /// Compares only file sizes with the pins: no hashing, so it is quick enough to run whenever a server is shown.
+    /// </summary>
+    public ClientSurvey Survey()
+    {
+        long total = 0, missingBytes = 0;
+        var missingFiles = 0;
+
+        foreach (var pin in _pins.All)
+        {
+            total += pin.Size;
+
+            var info = new FileInfo(FullPath(pin.Path));
+            if (!info.Exists || info.Length != pin.Size && !HasVariant(pin))
+            {
+                missingBytes += pin.Size;
+                missingFiles++;
+            }
+        }
+
+        return new ClientSurvey(total, missingBytes, missingFiles);
+    }
+
     /// <summary>Checks every pinned file and looks for code files that aren't pinned.</summary>
     public Task<ClientCheckResult> CheckAsync(IProgress<(int Done, int Total)>? progress = null, CancellationToken cancellationToken = default)
         => CheckAsync(_pins.All, progress, cancellationToken);
@@ -92,18 +134,37 @@ public sealed class ClientVerifier
     /// Downloads each file from the official client and writes it only if it matches its pin. Returns the files that
     /// couldn't be repaired.
     /// </summary>
-    public async Task<IReadOnlyList<ClientFilePin>> RepairAsync(IEnumerable<ClientFilePin> files, IProgress<(int Done, int Total)>? progress = null, CancellationToken cancellationToken = default)
+    /// <param name="onBytes">
+    /// Called with the size of each piece as it downloads, from whichever thread is reading. Counts bytes of files that
+    /// later fail their pin too, so it measures progress, not what was kept.
+    /// </param>
+    /// <exception cref="OperationCanceledException">
+    /// When <paramref name="cancellationToken"/> is cancelled (Pause). Files already written stay, and are recorded as
+    /// checked, so the next run doesn't download or hash them again. The file being downloaded is discarded.
+    /// </exception>
+    public async Task<IReadOnlyList<ClientFilePin>> RepairAsync(IEnumerable<ClientFilePin> files, IProgress<(int Done, int Total)>? progress = null,
+        CancellationToken cancellationToken = default, Action<long>? onBytes = null)
     {
         var toRepair = files.ToList();
         var failed = new List<ClientFilePin>();
+        var cache = LoadCache();
         var done = 0;
 
-        foreach (var pin in toRepair)
+        try
         {
-            if (!await TryRepairAsync(pin, cancellationToken))
-                failed.Add(pin);
+            foreach (var pin in toRepair)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
 
-            progress?.Report((++done, toRepair.Count));
+                if (!await TryRepairAsync(pin, cache, onBytes, cancellationToken))
+                    failed.Add(pin);
+
+                progress?.Report((++done, toRepair.Count));
+            }
+        }
+        finally
+        {
+            SaveCache(cache);
         }
 
         return failed;
@@ -142,8 +203,7 @@ public sealed class ClientVerifier
         var path = FullPath(pin.Path);
         var info = new FileInfo(path);
 
-        // A variant has the official size: our mods change bytes, never lengths.
-        if (!info.Exists || info.Length != pin.Size)
+        if (!info.Exists || info.Length != pin.Size && !HasVariant(pin))
             return false;
 
         var key = ClientPinSet.Normalize(pin.Path);
@@ -178,7 +238,7 @@ public sealed class ClientVerifier
         return true;
     }
 
-    private async Task<bool> TryRepairAsync(ClientFilePin pin, CancellationToken cancellationToken)
+    private async Task<bool> TryRepairAsync(ClientFilePin pin, Dictionary<string, CacheEntry> cache, Action<long>? onBytes, CancellationToken cancellationToken)
     {
         var path = FullPath(pin.Path);
         var download = path + DownloadSuffix;
@@ -205,6 +265,7 @@ public sealed class ClientVerifier
 
                     sha.AppendData(buffer, 0, read);
                     await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                    onBytes?.Invoke(read);
                 }
 
                 if (length != pin.Size || Convert.ToHexStringLower(sha.GetHashAndReset()) != pin.Sha256)
@@ -212,9 +273,18 @@ public sealed class ClientVerifier
             }
 
             File.Move(download, path, overwrite: true);
+
+            // Just hashed while downloading, so the next check needn't read it again. Code files are hashed on every
+            // check regardless (IsIntactAsync).
+            var written = new FileInfo(path);
+            cache[ClientPinSet.Normalize(pin.Path)] = new CacheEntry(written.Length, written.LastWriteTimeUtc.Ticks, pin.Sha256);
+
             return true;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HttpRequestException or TaskCanceledException)
+        // A cancel from the caller (Pause) isn't a failed file: it propagates. A timeout inside HttpClient is also a
+        // TaskCanceledException, but not for this token, so it stays a failure.
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HttpRequestException or TaskCanceledException
+                                   && !cancellationToken.IsCancellationRequested)
         {
             return false;
         }

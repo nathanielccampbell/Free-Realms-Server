@@ -392,7 +392,7 @@ public class PortraitEndpointTests
         using var response = await host.LoginAsync("alice");
         var body = await response.Content.ReadFromJsonAsync<LoginBody>();
 
-        Assert.AreEqual("AssetDelivery:IndirectServerAddress=http://assets.example", body!.LaunchArguments);
+        Assert.AreEqual("AssetDelivery:IndirectServerAddress=http://assets.example WebResources:GameCrashUrl=", body!.LaunchArguments);
     }
 
     private static Task<HttpResponseMessage> PostAsync(WebAPIHost host, string path, ulong characterGuid)

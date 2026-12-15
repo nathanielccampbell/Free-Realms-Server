@@ -8,6 +8,17 @@ namespace Launcher.Tests;
 public class LaunchArgumentsTests
 {
     [TestMethod]
+    public void The_servers_empty_crash_page_stays_the_last_argument()
+    {
+        // WebAPI ends its arguments with an empty WebResources:GameCrashUrl=, which the client only reads as empty at
+        // the end of its command line (docs/webapi.md).
+        var arguments = LaunchArguments.Build("play.example.com:20042", "0123456789abcdef", "en_US",
+            "AssetDelivery:IndirectServerAddress=http://assets.example.com/assets Portrait:UploadUrl=https://play.example.com/image/00ff WebResources:GameCrashUrl=");
+
+        Assert.AreEqual("WebResources:GameCrashUrl=", arguments[^1]);
+    }
+
+    [TestMethod]
     public void Server_arguments_are_passed_through_split_on_spaces()
     {
         var arguments = LaunchArguments.Build(

@@ -43,6 +43,8 @@ builder.Services.AddOptionsWithValidateOnStart<WebAPIOptions>()
     .BindConfiguration(WebAPIOptions.Section)
     .Validate(x => x.LaunchArguments?.Contains("Portrait:UploadUrl", StringComparison.OrdinalIgnoreCase) != true,
         "WebAPI:LaunchArguments must not contain Portrait:UploadUrl. Set WebAPI:PortraitUploadUrl instead; login adds a signed token to it.")
+    .Validate(x => x.LaunchArguments?.Contains("GameCrashUrl", StringComparison.OrdinalIgnoreCase) != true,
+        "WebAPI:LaunchArguments must not contain GameCrashUrl. Login empties it, as the last argument, so the game never opens a browser on a crash.")
     .Validate(x => string.IsNullOrEmpty(x.PortraitUploadUrl)
             || (Uri.TryCreate(x.PortraitUploadUrl, UriKind.Absolute, out var uri)
                 && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp)
@@ -120,6 +122,9 @@ const bool isDebugBuild = false;
 
 if (!StartupChecks.Passes(app.Logger, isDebugBuild, StartupChecks.CheckBuild(isDebugBuild, app.Configuration)))
     return 1;
+
+// Log files older than 30 days are deleted, at start and then daily (LogRetention).
+using var logRetention = LogRetention.Start(app.Configuration, app.Logger);
 
 #if DEBUG
 

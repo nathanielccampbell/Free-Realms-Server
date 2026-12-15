@@ -21,6 +21,17 @@ public sealed class PlayerUdpOptions
     /// <summary>Bytes of fragmented packets one connection may have in reassembly at once.</summary>
     public int IncomingFragmentBytesMax { get; set; } = 64 * 1024;
 
+    /// <summary>
+    /// <see cref="IncomingLogicalPacketMax"/> once a player has logged in to the Gateway (the Login server never raises it).
+    /// The largest packet a real client sends is the coin store's item definitions request: searching the Coin Shop asks
+    /// for every item, 15 bytes plus 4 per item, 68,879 bytes for the 17,216 items in <c>CoinStoreItems.json</c>. 96 KiB
+    /// fits 24,572 items.
+    /// </summary>
+    public int LoggedInLogicalPacketMax { get; set; } = 96 * 1024;
+
+    /// <summary><see cref="IncomingFragmentBytesMax"/> once a player has logged in to the Gateway.</summary>
+    public int LoggedInFragmentBytesMax { get; set; } = 96 * 1024;
+
     public int MaxConnectionsPerIp { get; set; } = 10;
 
     public int ConnectRatePerIp { get; set; } = 5;
@@ -28,6 +39,13 @@ public sealed class PlayerUdpOptions
     public int ConnectRateGlobal { get; set; } = 200;
 
     public int ConnectRateWindow { get; set; } = 10000;
+
+    /// <summary>
+    /// The smallest packet size a connect request may ask for; one asking for less is ignored. The servers send packets
+    /// of up to 512 bytes. Half of that leaves room for a client that asks for less than the usual, while keeping what
+    /// a send costs the server under three times the usual (<c>MinRawPacketSizeTests</c> measures it). 0 = no minimum.
+    /// </summary>
+    public int MinRawPacketSize { get; set; } = 256;
 
     public int HandshakeTimeout { get; set; } = 10000;
 
@@ -41,8 +59,10 @@ public sealed class PlayerUdpOptions
 
     /// <summary>
     /// Reliable data that may wait for one connection, sent or not yet sent, before it is disconnected for falling behind.
-    /// Entering a zone queues about 4.2 MiB at once (3.5 MiB of it the coin store's item definitions), so this is a hard
-    /// ceiling on memory per player, well above that, not the limit that catches a connection falling behind.
+    /// It was set when entering a zone queued about 4.2 MiB at once, 3.5 MiB of it the coin store's item definitions.
+    /// Those now follow in paced batches (CoinStoreDefinitionPush sends a batch only while 64 KB or less waits), so a
+    /// zone entry queues much less; this is a hard ceiling on memory per player, not the limit that catches a connection
+    /// falling behind.
     /// </summary>
     public int ReliableOverflowBytes { get; set; } = 16 * 1024 * 1024;
 
@@ -74,16 +94,58 @@ public sealed class PlayerUdpOptions
     /// </summary>
     public int MaxQueuedBytesPerConnection { get; set; } = 2 * 1024 * 1024;
 
+    /// <summary>
+    /// <see cref="MaxQueuedPacketsPerConnection"/> until a player's login to the Gateway has succeeded. The limits above
+    /// are sized for a player loading a zone; a connection that hasn't logged in has one packet to send, its login. 0 =
+    /// the same limit from the start. The Login server doesn't queue its packets, so this does nothing there.
+    /// </summary>
+    public int PreLoginMaxQueuedPackets { get; set; } = 32;
+
+    /// <summary>
+    /// <see cref="MaxQueuedBytesPerConnection"/> until a player's login to the Gateway has succeeded. A real client's
+    /// login packet is about 60 bytes and counts as 640 here, like any small packet, so
+    /// <see cref="PreLoginMaxQueuedPackets"/> is the limit that small packets reach first; this one stops large ones.
+    /// 0 = the same limit from the start; a value under 640 would refuse every packet, so the server won't start with one.
+    /// </summary>
+    public int PreLoginMaxQueuedBytes { get; set; } = 32 * 1024;
+
+    /// <summary>
+    /// How far out of order a reliable packet may arrive, and be kept, until the connection has logged in (on the Login
+    /// server, signed in). The full window is 400 packets on each of four channels, each kept in a 512-byte buffer;
+    /// a client that hasn't logged in sends one or two packets. Packets that arrive in order aren't affected, and one
+    /// too far ahead is sent again by the client. 0 = the full window from the start.
+    /// </summary>
+    public int PreLoginReliableWindow { get; set; } = 16;
+
+    /// <summary>
+    /// <see cref="ReliableOverflowBytes"/> until the connection has logged in (on the Login server, signed in). Before
+    /// then the servers only send small answers (a refusal, the server list), so a connection with this much waiting for
+    /// it keeps asking and never takes the answers. 0 = the same limit from the start.
+    /// </summary>
+    public int PreLoginReliableOverflowBytes { get; set; } = 64 * 1024;
+
+    /// <summary>
+    /// A connection that hasn't logged in (on the Login server, signed in) within this long of connecting is
+    /// disconnected, whatever it has sent. A capture of the original game shows the client sending its login to the
+    /// gateway a tenth of a second after connecting, and in local runs with the game client the whole stay on the Login
+    /// server, character select included, took about 30 s; nothing records when in that stay it signs in, so this is
+    /// twice that. A login still waiting in the Gateway's queue is not cut off. 0 = off.
+    /// </summary>
+    public int PreLoginTimeout { get; set; } = 60000;
+
     public void ApplyTo(UdpParams udpParams)
     {
         udpParams.IncomingBufferSize = IncomingBufferSize;
         udpParams.OutgoingBufferSize = OutgoingBufferSize;
         udpParams.IncomingLogicalPacketMax = IncomingLogicalPacketMax;
         udpParams.IncomingFragmentBytesMax = IncomingFragmentBytesMax;
+        udpParams.RaisedIncomingLogicalPacketMax = LoggedInLogicalPacketMax;
+        udpParams.RaisedIncomingFragmentBytesMax = LoggedInFragmentBytesMax;
         udpParams.MaxConnectionsPerIp = MaxConnectionsPerIp;
         udpParams.ConnectRatePerIp = ConnectRatePerIp;
         udpParams.ConnectRateGlobal = ConnectRateGlobal;
         udpParams.ConnectRateWindow = ConnectRateWindow;
+        udpParams.MinRawPacketSize = MinRawPacketSize;
         udpParams.HandshakeTimeout = HandshakeTimeout;
         udpParams.UnverifiedReplyRatePerIp = UnverifiedReplyRatePerIp;
         udpParams.UnverifiedReplyWindow = UnverifiedReplyWindow;
@@ -94,5 +156,10 @@ public sealed class PlayerUdpOptions
         udpParams.FaultWindow = FaultWindow;
         udpParams.MaxQueuedPacketsPerConnection = MaxQueuedPacketsPerConnection;
         udpParams.MaxQueuedBytesPerConnection = MaxQueuedBytesPerConnection;
+        udpParams.StartingMaxQueuedPacketsPerConnection = PreLoginMaxQueuedPackets;
+        udpParams.StartingMaxQueuedBytesPerConnection = PreLoginMaxQueuedBytes;
+        udpParams.StartingReliableWindow = PreLoginReliableWindow;
+        udpParams.StartingReliableOverflowBytes = PreLoginReliableOverflowBytes;
+        udpParams.StartingTimeout = PreLoginTimeout;
     }
 }

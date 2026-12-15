@@ -200,4 +200,87 @@ public class ClientVerifierTests
         if (ClientPin.IsValidHash(Constants.ClientExecutableSha256))
             Assert.AreEqual(executable.Sha256, Constants.ClientExecutableSha256.Trim().ToLowerInvariant());
     }
+
+    // Survey, byte progress and Pause (the launcher redesign's action bar, ViewModels/Server.Install.cs).
+
+    [TestMethod]
+    public void Survey_EmptyFolder_IsEmptyAndCountsEverything()
+    {
+        var survey = Verifier().Survey();
+
+        Assert.AreEqual(GameDll.Length + PackData.Length, survey.TotalBytes);
+        Assert.AreEqual(survey.TotalBytes, survey.MissingBytes);
+        Assert.AreEqual(2, survey.MissingFiles);
+        Assert.IsTrue(survey.IsEmpty);
+        Assert.IsFalse(survey.LooksComplete);
+    }
+
+    [TestMethod]
+    public void Survey_GoesBySizeOnly()
+    {
+        WriteOfficialClient();
+        Assert.IsTrue(Verifier().Survey().LooksComplete);
+
+        // Same size, different bytes: the survey can't tell, which is why Play still checks.
+        WriteClientFile("GameLib.dll", Encoding.ASCII.GetBytes("THE OFFICIAL GAME LIBRARY"));
+        Assert.IsTrue(Verifier().Survey().LooksComplete);
+
+        WriteClientFile("Data/Assets_000.pack", Encoding.ASCII.GetBytes("short"));
+        var survey = Verifier().Survey();
+
+        Assert.AreEqual(1, survey.MissingFiles);
+        Assert.AreEqual(PackData.Length, survey.MissingBytes);
+        Assert.IsFalse(survey.IsEmpty);
+    }
+
+    [TestMethod]
+    public async Task Repair_ReportsEveryByteItDownloads()
+    {
+        long bytes = 0;
+
+        var failed = await Verifier().RepairAsync(_pins.All, onBytes: n => Interlocked.Add(ref bytes, n));
+
+        Assert.AreEqual(0, failed.Count);
+        Assert.AreEqual(GameDll.Length + PackData.Length, bytes);
+    }
+
+    [TestMethod]
+    public async Task Repair_Paused_StopsKeepsFinishedFilesAndRemembersThemAsChecked()
+    {
+        using var pause = new CancellationTokenSource();
+        var order = _pins.All.OrderBy(pin => pin.Path, StringComparer.Ordinal).ToList();
+        var verifier = Verifier(path =>
+        {
+            // The player presses Pause while the second file is downloading.
+            if (path == order[1].Path)
+                pause.Cancel();
+
+            return _official[path];
+        });
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => verifier.RepairAsync(order, cancellationToken: pause.Token));
+
+        CollectionAssert.AreEqual(_official[order[0].Path], ReadClientFile(order[0].Path));
+        Assert.IsFalse(File.Exists(Path.Combine(_client, order[1].Path)));
+        Assert.AreEqual(0, Directory.EnumerateFiles(_client, "*.launcher-download", SearchOption.AllDirectories).Count());
+
+        // The finished file is in the check cache, so Resume neither downloads nor needs to re-read it.
+        var cache = File.ReadAllText(Path.Combine(_root, "ClientCheck.cache"));
+        StringAssert.Contains(cache, order[0].Sha256);
+
+        var check = await Verifier().CheckAsync();
+        Assert.AreEqual(1, check.Bad.Count);
+        Assert.AreEqual(order[1].Path, check.Bad[0].Path);
+    }
+
+    [TestMethod]
+    public async Task Repair_HttpTimeout_IsAFailedFileNotAPause()
+    {
+        var verifier = new ClientVerifier(_pins, _client, Path.Combine(_root, "ClientCheck.cache"),
+            (_, _) => Task.FromException<Stream>(new TaskCanceledException("HttpClient timed out")));
+
+        var failed = await verifier.RepairAsync(_pins.All);
+
+        Assert.AreEqual(2, failed.Count);
+    }
 }

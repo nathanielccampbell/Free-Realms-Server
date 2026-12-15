@@ -12,6 +12,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using Sanctuary.Database;
+using Sanctuary.WebAPI.Endpoints;
+using Sanctuary.WebAPI.Options;
 
 namespace Sanctuary.WebAPI.Tests;
 
@@ -42,7 +44,7 @@ public class AuthEndpointTests
         Assert.IsNotNull(body);
         Assert.IsFalse(string.IsNullOrEmpty(body.SessionId));
         Assert.MatchesRegex(
-            new Regex("^AssetDelivery:IndirectServerAddress=http://assets.example Portrait:UploadUrl=https://play.example/image/[0-9a-f]{64}$"),
+            new Regex("^AssetDelivery:IndirectServerAddress=http://assets.example Portrait:UploadUrl=https://play.example/image/[0-9a-f]{64} WebResources:GameCrashUrl=$"),
             body.LaunchArguments);
     }
 
@@ -209,6 +211,66 @@ public class AuthEndpointTests
     }
 
     [TestMethod]
+    [DataRow(" alice")]
+    [DataRow("alice\t")]
+    [DataRow("alic\u00e9")]
+    [DataRow("al\u0131ce")]
+    [DataRow("alice\n")]
+    [DataRow("ali ce")]
+    [DataRow("\uff41lice")]
+    public async Task ANameRegistrationWouldRefuseIsUnknownEvenWithTheRightPassword(string username)
+    {
+        // The test database compares names exactly, so this shows only that such names are refused before the
+        // lookup, as an unknown name is.
+        using var host = new WebAPIHost();
+        await host.StartAsync();
+
+        using var response = await host.LoginAsync(username);
+        using var unknown = await host.LoginAsync("nobody");
+
+        Assert.AreEqual(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.AreEqual(await unknown.Content.ReadAsStringAsync(), await response.Content.ReadAsStringAsync());
+    }
+
+    [TestMethod]
+    public async Task TrailingSpacesStillSignInAndShareTheLockout()
+    {
+        using var host = new WebAPIHost(Lockout(perAddress: 3));
+        await host.StartAsync();
+
+        using (var spaced = await host.LoginAsync("alice  "))
+            Assert.AreEqual(HttpStatusCode.OK, spaced.StatusCode, "launchers send what was typed, trailing spaces included");
+
+        for (var i = 0; i < 3; i++)
+            (await host.LoginAsync("alice" + new string(' ', i + 1), "wrong-password")).Dispose();
+
+        using var plain = await host.LoginAsync("alice");
+
+        Assert.AreEqual((HttpStatusCode)429, plain.StatusCode, "failures with trailing spaces count against the same name");
+    }
+
+    [TestMethod]
+    public void AccountNamesAreWhatRegistrationAccepts()
+    {
+        foreach (var name in new[] { "abc", "alice", "Alice_2.0", new string('a', 50), "___", "..." })
+            Assert.IsTrue(Sanctuary.WebAPI.Security.AccountNames.IsValid(name), name);
+
+        foreach (var name in new[] { null, "", "ab", new string('a', 51), "alice ", "alic\u00e9", "al\u0131ce", "\u212Aelvin", "alice\n", "a-b-c", "a\u200Bbc" })
+            Assert.IsFalse(Sanctuary.WebAPI.Security.AccountNames.IsValid(name), name);
+
+        // The register attribute uses the same pattern and lengths.
+        var property = typeof(Sanctuary.WebAPI.Models.RegisterRequestModel).GetProperty("Username")!;
+        var pattern = (System.ComponentModel.DataAnnotations.RegularExpressionAttribute)property
+            .GetCustomAttributes(typeof(System.ComponentModel.DataAnnotations.RegularExpressionAttribute), false).Single();
+        var length = (System.ComponentModel.DataAnnotations.StringLengthAttribute)property
+            .GetCustomAttributes(typeof(System.ComponentModel.DataAnnotations.StringLengthAttribute), false).Single();
+
+        Assert.AreEqual(Sanctuary.WebAPI.Security.AccountNames.Pattern, pattern.Pattern);
+        Assert.AreEqual(Sanctuary.WebAPI.Security.AccountNames.MinLength, length.MinimumLength);
+        Assert.AreEqual(Sanctuary.WebAPI.Security.AccountNames.MaxLength, length.MaximumLength);
+    }
+
+    [TestMethod]
     public async Task SpreadOutGuessingLocksTheAccountExceptForAddressesThatLoggedInBefore()
     {
         using var host = new WebAPIHost(Lockout(perAddress: 100, perAccount: 4));
@@ -364,6 +426,29 @@ public class AuthEndpointTests
 
         Assert.AreEqual(HttpStatusCode.OK, first.StatusCode);
         Assert.AreEqual(HttpStatusCode.OK, second.StatusCode);
+    }
+
+    [TestMethod]
+    public void TheCrashPageIsEmptiedByTheLastArgument()
+    {
+        // An empty value anywhere but last would take the next argument as the crash page (the client's parser).
+        Assert.AreEqual("WebResources:GameCrashUrl=",
+            AuthEndpoints.BuildLaunchArguments(new WebAPIOptions(), "token"));
+        Assert.AreEqual("A:B=c Portrait:UploadUrl=https://play.example/image/token WebResources:GameCrashUrl=",
+            AuthEndpoints.BuildLaunchArguments(new WebAPIOptions { LaunchArguments = " A:B=c ", PortraitUploadUrl = "https://play.example/image/" }, "token"));
+    }
+
+    [TestMethod]
+    public void GameCrashUrlInLaunchArgumentsRefusesToStart()
+    {
+        using var host = new WebAPIHost(new()
+        {
+            ["WebAPI:LaunchArguments"] = "WebResources:GameCrashUrl=https://example.com/",
+        });
+
+        var exception = Assert.Throws<Exception>(() => host.CreateClient());
+
+        Assert.Contains("must not contain GameCrashUrl", exception.ToString());
     }
 
     [TestMethod]

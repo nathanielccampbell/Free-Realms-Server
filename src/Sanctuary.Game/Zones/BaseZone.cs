@@ -553,6 +553,7 @@ public abstract class BaseZone : IZone, IDisposable
         player.ShopDataSent = true;
 
         SendCoinStoreItemList(player);
+        player.CoinStoreDefinitionPush.Start();
         SendInGamePurchase(player);
     }
 

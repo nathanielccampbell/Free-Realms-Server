@@ -166,7 +166,8 @@ internal class UdpReliableChannel
         var reliableId = GetReliableIncomingId(reliableStamp);
 
         // if we do not have buffer space to hold onto this packet, then we simply must pretend like it was lost
-        if (reliableId >= ReliableIncomingId + Config.MaxInstandingPackets)
+        // (a connection still at its starting limits is given less of it: see UdpParams.StartingReliableWindow)
+        if (reliableId >= ReliableIncomingId + UdpConnection.IncomingReliableWindow(Config.MaxInstandingPackets))
             return;
 
         if (reliableId >= ReliableIncomingId)
@@ -834,14 +835,14 @@ internal class UdpReliableChannel
                     return;
                 }
 
-                if (BigDataTargetLen > UdpConnection.UdpManager.Params.IncomingLogicalPacketMax)
+                if (BigDataTargetLen > UdpConnection.IncomingLogicalPacketMax)
                 {
                     UdpConnection.CallbackCorruptPacket(data, UdpCorruptionReason.FragmentOversized);
                     return;
                 }
 
                 // the buffer is sized by what the other side declares, so cap what one connection can make us hold across its channels
-                var fragmentBytesMax = UdpConnection.UdpManager.Params.IncomingFragmentBytesMax;
+                var fragmentBytesMax = UdpConnection.IncomingFragmentBytesMax;
 
                 if (fragmentBytesMax > 0 && UdpConnection.IncomingFragmentBytes + BigDataTargetLen > fragmentBytesMax)
                 {

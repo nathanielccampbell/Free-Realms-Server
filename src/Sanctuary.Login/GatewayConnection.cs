@@ -13,6 +13,7 @@ using Sanctuary.Packet.Common;
 using Sanctuary.UdpLibrary;
 using Sanctuary.UdpLibrary.Enumerations;
 using Sanctuary.Core.Helpers;
+using Sanctuary.Game.Helpers;
 
 namespace Sanctuary.Login;
 
@@ -24,10 +25,24 @@ public class GatewayConnection : LoginServerConnection
     public string ServerAddress { get; set; } = null!;
     public GameServerData ServerData { get; set; } = null!;
 
-    public HashSet<ulong> OnlineCharacters { get; set; } = new();
+    // Online character id -> the gateway session that logged it in (upstream OSFR PR #190).
+    private readonly OnlineCharacterSessions _onlineSessions = new();
 
-    /// <summary>Whether this connection passed the challenge (GatewayLoginRequestHandler). Until then it is not a gateway.</summary>
-    public bool IsAuthenticated { get; set; }
+    public int OnlineCount => _onlineSessions.Count;
+
+    public bool IsOnline(ulong characterId) => _onlineSessions.IsOnline(characterId);
+
+    public void MarkOnline(ulong characterId, ulong session) => _onlineSessions.MarkOnline(characterId, session);
+
+    public void MarkReleased(ulong characterId) => _onlineSessions.MarkReleased(characterId);
+
+    public bool TryLogout(ulong characterId, ulong session) => _onlineSessions.TryLogout(characterId, session);
+
+    /// <summary>
+    /// Whether this gateway passed the challenge in <see cref="GatewayLoginRequest"/> (only then is its address set).
+    /// Until it has, nothing else it sends is handled.
+    /// </summary>
+    public bool IsAuthenticated => !string.IsNullOrEmpty(ServerAddress);
 
     /// <summary>
     /// How many packets other than the challenge a connection may send before passing it. The real Gateway sends its
@@ -86,7 +101,6 @@ public class GatewayConnection : LoginServerConnection
 
                 Disconnect();
             }
-
             return;
         }
 
@@ -95,6 +109,7 @@ public class GatewayConnection : LoginServerConnection
             GatewayLoginRequest.OpCode => GatewayLoginRequestHandler.HandlePacket(this, data),
             GatewayCharacterLogin.OpCode => GatewayCharacterLoginHandler.HandlePacket(this, data),
             GatewayCharacterLogout.OpCode => GatewayCharacterLogoutHandler.HandlePacket(this, data),
+            GatewayCharacterReleaseReply.OpCode => GatewayCharacterReleaseReplyHandler.HandlePacket(this, data),
             _ => false
         };
 

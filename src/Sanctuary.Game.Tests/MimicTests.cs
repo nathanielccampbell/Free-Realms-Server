@@ -543,6 +543,79 @@ public sealed class MimicTests
         Assert.AreEqual(0, told.Events.Count);
     }
 
+    /// <summary>Counts what reaches the log, after the connection's share (<see cref="Sanctuary.Core.Logging.ClientLogLimitingLoggerFactory"/>).</summary>
+    private sealed class CountingLoggerFactory : Microsoft.Extensions.Logging.ILoggerFactory
+    {
+        public int Written;
+
+        public Microsoft.Extensions.Logging.ILogger CreateLogger(string categoryName) => new Counter(this);
+
+        public void AddProvider(Microsoft.Extensions.Logging.ILoggerProvider provider)
+        {
+        }
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class Counter(CountingLoggerFactory factory) : Microsoft.Extensions.Logging.ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+            public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+            public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state,
+                Exception? exception, Func<TState, Exception?, string> formatter) => factory.Written++;
+        }
+    }
+
+    /// <summary>
+    /// A modified client can close a game and open the next at once, and report a win in each without playing. Each
+    /// game's line is logged as MimicHandler logs it (<see cref="MinigameLog.ForMimicResult"/>), inside the
+    /// connection's share: the share still caps the lines, because a refused win is not a record.
+    /// </summary>
+    [TestMethod]
+    public void GamesOpenedBackToBackWithAnInstantWin_StayWithinTheConnectionsShare()
+    {
+        var recipe = SimonesSteak();
+        var counted = new CountingLoggerFactory();
+        var logger = new Sanctuary.Core.Logging.ClientLogLimitingLoggerFactory(counted).CreateLogger("MimicHandler");
+        var allowance = new Sanctuary.Core.Logging.ClientLogAllowance(() => 0);
+        var player = new Player(null!, null!, null!, null!, null!);
+        var refused = 0;
+
+        using (Sanctuary.Core.Logging.ClientLogScope.Enter(allowance, "the client"))
+        {
+            for (var i = 0; i < 200; i++)
+            {
+                var (game, _, _, client) = Start(recipe);
+                var session = SessionFor(recipe, game);
+
+                ReportAWinWithoutPlaying(recipe, client);
+
+                var result = Settlement(ToldQuests.New().Quests, []).SettleMimic(session, player);
+
+                if (result == MimicResult.Refused)
+                    refused++;
+
+                Microsoft.Extensions.Logging.LoggerExtensions.LogInformation(logger, MinigameLog.ForMimicResult(result),
+                    "Minigame: {result} {recipe}.", result, recipe.Name);
+            }
+        }
+
+        Assert.AreEqual(200, refused, "every instant win is refused");
+        Assert.AreEqual(Sanctuary.Core.Logging.ClientLogAllowance.Burst, counted.Written, "the share caps them");
+    }
+
+    [TestMethod]
+    public void OnlyAnAcceptedWinIsARecord()
+    {
+        Assert.AreEqual(Sanctuary.Core.Logging.ClientLogLimitingLogger.Record, MinigameLog.ForMimicResult(MimicResult.Won));
+
+        foreach (var result in new[] { MimicResult.None, MimicResult.Lost, MimicResult.Refused })
+            Assert.AreNotEqual(Sanctuary.Core.Logging.ClientLogLimitingLogger.Record.Id, MinigameLog.ForMimicResult(result).Id, result.ToString());
+    }
+
     [TestMethod]
     public void ALoss_PaysNothing_AndTheQuestsHearNothing()
     {

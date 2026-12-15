@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!--
+  Not enough resources: the game closed right after Play because it couldn't start its graphics. Its title and frame
+  come from Views/Main.axaml.
+-->
+<UserControl x:Class="Launcher.Views.NotEnoughResources"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:Launcher.ViewModels"
+             d:DesignHeight="140"
+             d:DesignWidth="356"
+             x:DataType="vm:NotEnoughResources"
+             mc:Ignorable="d">
+
+  <StackPanel Spacing="16">
+    <TextBlock Classes="lodge-body"
+               Text="{Binding Body}"
+               TextWrapping="Wrap" />
+
+    <StackPanel Margin="0,4,0,0"
+                HorizontalAlignment="Right"
+                Orientation="Horizontal">
+      <Button Classes="lodge-dialog-primary"
+              Command="{Binding ConfirmCommand}"
+              Content="{StaticResource Text.Ok}" />
+    </StackPanel>
+  </StackPanel>
+</UserControl>

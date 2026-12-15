@@ -10,10 +10,10 @@
         xmlns:vm="using:Launcher.ViewModels"
         Title="{StaticResource Text.Settings}"
         Width="400"
-        Height="190"
+        Height="300"
         MinWidth="400"
-        MinHeight="190"
-        d:DesignHeight="190"
+        MinHeight="300"
+        d:DesignHeight="300"
         d:DesignWidth="400"
         x:DataType="vm:Settings"
         Background="{StaticResource Color.Window}"
@@ -27,7 +27,7 @@
 
       <Grid Margin="10"
             ColumnDefinitions="Auto,*"
-            RowDefinitions="30,40,40">
+            RowDefinitions="30,40,40,Auto">
 
         <!-- Parallel Download Checkbox -->
         <CheckBox Grid.Row="0"
@@ -96,6 +96,34 @@
                   SelectedItem="{Binding Locale, Mode=TwoWay, Converter={x:Static c:StringConverter.ToLocale}}"
                   ToolTip.Tip="{StaticResource Text.Settings.General.Locale.Tooltip}" />
 
+        <!--
+          The launcher itself: these lived on the old empty home screen, which the redesign removed (a server is always
+          selected now). Bound to the main window's view-model (Views/Settings.axaml.cs).
+        -->
+        <Border Grid.Row="3"
+                Grid.ColumnSpan="2"
+                Margin="0,12,0,0"
+                Padding="0,12,0,0"
+                BorderBrush="{StaticResource Color.Border.Subtle}"
+                BorderThickness="0,1,0,0">
+          <StackPanel x:Name="About"
+                      x:DataType="vm:Main"
+                      Spacing="10">
+            <TextBlock FontSize="13" Text="{Binding VersionText}" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Classes="flat primary"
+                      Command="{Binding CheckForUpdatesCommand}"
+                      Content="{StaticResource Text.Settings.About.CheckUpdates}" />
+              <Button Classes="flat primary"
+                      Command="{Binding OpenLogsCommand}"
+                      Content="{StaticResource Text.Logs}" />
+            </StackPanel>
+            <TextBlock FontSize="13"
+                       IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                       Text="{Binding Message}"
+                       TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
       </Grid>
     </TabItem>
   </TabControl>

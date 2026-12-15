@@ -151,6 +151,9 @@ public partial class App : Application
         app._main.OnReceiveNotification(notice);
     }
 
+    /// <summary>Whether a dialog is open (the player may be typing in it).</summary>
+    public static bool IsPopupOpen => Current is App app && app._main.Popup is not null;
+
     public static void ShowPopup(Popup popup, bool process = false)
     {
         if (Current is not App app)

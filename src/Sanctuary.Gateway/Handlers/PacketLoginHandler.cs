@@ -271,12 +271,23 @@ public static class PacketLoginHandler
             return true;
         }
 
+        // This is a player now: let their packets queue as a zone load needs (PlayerUdpOptions.MaxQueuedPacketsPerConnection).
+        // Until here every connection has the low starting limits (PlayerUdpOptions.PreLogin...), which keep a stranger
+        // from filling a queue or holding a place. A connection that hasn't got here by PreLoginTimeout is dropped.
+        connection.RaiseStartingLimits();
+
         // CreatePlayerFromDatabase set the player; the admission check above compared it with null, hence the "!".
         dbContext.Characters
             .Where(x => x.Id == character.Id)
             .ExecuteUpdate(x => x.SetProperty(x => x.LastLogin, connection.Player!.LoginStartedAt));
 
-        _loginClient.SendCharacterLogin(character.Id);
+        connection.BeginLoginSession();
+        _loginClient.SendCharacterLogin(character.Id, connection.LoginSession);
+
+        // The ticket checked out, so this is a player: let them send the larger packets a real client sends after login,
+        // such as the Coin Shop search's request for every item's definition (about 68 KiB). Until here every connection
+        // has the lower limits, which is what keeps strangers from making the server hold large buffers.
+        connection.RaiseIncomingPacketLimits();
 
         packetLoginReply.Success = true;
 

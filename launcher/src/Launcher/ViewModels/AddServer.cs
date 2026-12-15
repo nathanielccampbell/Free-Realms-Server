@@ -25,11 +25,13 @@ public partial class AddServer : Popup
 
     public AddServer()
     {
-        View = new Views.AddServer
-        {
-            DataContext = this
-        };
     }
+
+    public override string Title => App.GetText("Text.Lodge.AddServer.Title");
+
+    public override string? Subtitle => App.GetText("Text.Lodge.AddServer.Help");
+
+    public override double DialogWidth => 460;
 
     public static ValidationResult? ValidateServerUrl(string serverUrl, ValidationContext context)
     {

@@ -47,14 +47,30 @@ public partial class Server : ObservableObject
     [ObservableProperty]
     private string statusMessage = string.Empty;
 
+    // Starts as "Checking…" until the first probe answers, so a card never claims Offline before it has asked.
     [ObservableProperty]
-    private string status = App.GetText("Text.ServerStatus.Offline");
+    private string status = App.GetText("Text.ServerStatus.Refreshing");
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsOpen))]
+    private bool isLocked;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsOpen), nameof(ShowPlayers))]
+    private bool isChecking = true;
 
     [ObservableProperty]
     private int onlinePlayers;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsOpen), nameof(ShowPlayers))]
     private bool isOnline;
+
+    /// <summary>Online and accepting players: the server card's filled dot. Locked, Offline and Checking get a hollow one.</summary>
+    public bool IsOpen => IsOnline && !IsLocked && !IsChecking;
+
+    /// <summary>The card's "N playing", shown for Online and Locked once a check has answered.</summary>
+    public bool ShowPlayers => IsOnline && !IsChecking;
 
     [ObservableProperty]
     private Process? process;
@@ -67,6 +83,9 @@ public partial class Server : ObservableObject
 
     [ObservableProperty]
     private ObservableStringBuilder markdownBuilder = new();
+
+    // One status check at a time per server: the quiet start-up check and a refresh the player asked for share it.
+    private readonly SemaphoreSlim _refreshGate = new(1, 1);
 
     // Set when the server's client manifest offered a FreeRealms.exe that failed the pin.
     private volatile bool _refusedClientExecutable;
@@ -105,7 +124,7 @@ public partial class Server : ObservableObject
         MarkdownBuilder.Clear();
         MarkdownBuilder.Append(Info.Description);
 
-        await RefreshCommand.ExecuteAsync(null);
+        await Task.WhenAll(RefreshInstallStateAsync(), RefreshCommand.ExecuteAsync(null));
     }
 
     public void ClientProcessExited(object? sender, EventArgs e)
@@ -126,9 +145,33 @@ public partial class Server : ObservableObject
     }
 
     [RelayCommand(AllowConcurrentExecutions = false)]
-    public async Task RefreshAsync()
+    public Task RefreshAsync() => RefreshStatusAsync(notify: true);
+
+    /// <summary>
+    /// Fetches the server's manifest and probes its login server. <paramref name="notify"/> is false for the start-up
+    /// check of every server in the list, so servers the player isn't looking at don't raise error toasts.
+    /// </summary>
+    public async Task RefreshStatusAsync(bool notify)
+    {
+        await _refreshGate.WaitAsync();
+
+        try
+        {
+            IsChecking = true;
+
+            await RefreshStatusCoreAsync(notify);
+        }
+        finally
+        {
+            IsChecking = false;
+            _refreshGate.Release();
+        }
+    }
+
+    private async Task RefreshStatusCoreAsync(bool notify)
     {
         Status = App.GetText("Text.ServerStatus.Refreshing");
+        IsUnsupported = false;
 
         ServerStatusFill = YellowBrush;
 
@@ -140,10 +183,13 @@ public partial class Server : ObservableObject
 
                 if (result.Result != ManifestResult.Success || result.ServerManifest is null)
                 {
-                    App.AddNotification($"""
-                                         Failed to get server info.
-                                         {result.Error}
-                                         """, true);
+                    if (notify)
+                    {
+                        App.AddNotification($"""
+                                             Failed to get server info.
+                                             {result.Error}
+                                             """, true);
+                    }
 
                     _logger.Error("Failed to get server manifest for: {Url}: {Error}.", Info.Url, result.Error);
 
@@ -152,6 +198,7 @@ public partial class Server : ObservableObject
                         case ManifestResult.UnsupportedVersion:
                             ServerStatusFill = RedBrush;
                             Status = App.GetText("Text.ServerStatus.UnsupportedVersion");
+                            IsUnsupported = true;
                             break;
 
                         default:
@@ -160,6 +207,7 @@ public partial class Server : ObservableObject
                             break;
                     }
 
+                    IsOnline = false;
                     IsEnabled = false;
 
                     return;
@@ -180,10 +228,14 @@ public partial class Server : ObservableObject
             {
                 ServerStatusFill = RedBrush;
                 Status = App.GetText("Text.ServerStatus.Offline");
+                IsOnline = false;
 
-                App.AddNotification(ex is InsecureTransportException
-                    ? App.GetText("Text.WebApi.Insecure")
-                    : App.GetText("Text.WebApi.ServerDown"), true);
+                if (notify)
+                {
+                    App.AddNotification(ex is InsecureTransportException
+                        ? App.GetText("Text.WebApi.Insecure")
+                        : App.GetText("Text.WebApi.ServerDown"), true);
+                }
 
                 _logger.Error(ex, "An exception was thrown while getting server info for: {Url}.", Info.Url);
 
@@ -198,6 +250,7 @@ public partial class Server : ObservableObject
             var serverStatus = await ServerStatusHelper.GetAsync(Info.LoginServer);
 
             IsOnline = serverStatus.IsOnline;
+            IsLocked = serverStatus.IsOnline && serverStatus.IsLocked;
 
             if (serverStatus.IsOnline)
             {
@@ -223,10 +276,12 @@ public partial class Server : ObservableObject
         {
             ServerStatusFill = RedBrush;
             Status = App.GetText("Text.ServerStatus.Offline");
+            IsOnline = false;
 
             _logger.Error(ex, "Error refreshing server status for: '{Name}'.", Info.Name);
 
-            App.AddNotification("Unable to refresh server status.", true);
+            if (notify)
+                App.AddNotification("Unable to refresh server status.", true);
         }
 
         IsEnabled = true;
@@ -234,6 +289,19 @@ public partial class Server : ObservableObject
 
     [RelayCommand(AllowConcurrentExecutions = false)]
     public async Task PlayAsync()
+    {
+        try
+        {
+            await PlayCoreAsync();
+        }
+        finally
+        {
+            // Whatever happened, the bar goes back to what the folder looks like now (Paused and Failed stay).
+            await RefreshInstallStateAsync();
+        }
+    }
+
+    private async Task PlayCoreAsync()
     {
         if (Process != null)
         {
@@ -382,6 +450,71 @@ public partial class Server : ObservableObject
         App.AddNotification(App.GetText("Text.Server.UseLauncherClientFolder.Done", ClientDirectory), false);
     }
 
+    // The sidebar's account block, for the selected server. Accounts belong to a server, so it changes with the
+    // selection. Until saved sign-in exists (project-notes/launcher-saved-login-tasks.md, task B), the launcher keeps no
+    // signed-in state: it shows the remembered username, if any, and signing in happens at Play.
+
+    /// <summary>The username the Login popup remembered for this server, or null.</summary>
+    public string? RememberedUsername => Info.RememberUsername && !string.IsNullOrEmpty(Info.Username) ? Info.Username : null;
+
+    public bool HasRememberedUsername => RememberedUsername is not null;
+
+    public string AccountInitial => RememberedUsername is { Length: > 0 } name ? name[..1].ToUpperInvariant() : string.Empty;
+
+    /// <summary>Called by the Login popup after it changes the remembered username.</summary>
+    public void NotifyAccountChanged()
+    {
+        OnPropertyChanged(nameof(RememberedUsername));
+        OnPropertyChanged(nameof(HasRememberedUsername));
+        OnPropertyChanged(nameof(AccountInitial));
+    }
+
+    /// <summary>
+    /// The sidebar's Sign in. The password is only ever used for one launch, and the game files are checked before it
+    /// is asked for, so this is Play: its Login popup is the sign-in form.
+    /// </summary>
+    /// <remarks>
+    /// Doesn't wait for Play, so the link isn't disabled (and doesn't lose keyboard focus) while the files are checked;
+    /// the Sign in dialog then returns focus to it. Play itself refuses a second run.
+    /// </remarks>
+    [RelayCommand]
+    private void SignIn()
+    {
+        if (PlayCommand.CanExecute(null))
+            _ = PlayCommand.ExecuteAsync(null);
+    }
+
+    [RelayCommand]
+    private void Register() => App.ShowPopup(new Register(this));
+
+    /// <summary>Forgets the remembered username (the Login popup's "Remember Username", unticked).</summary>
+    [RelayCommand]
+    private void ForgetUsername()
+    {
+        Info.RememberUsername = false;
+        Info.Username = null;
+        Settings.Instance.Save();
+
+        NotifyAccountChanged();
+    }
+
+    /// <summary>
+    /// True for Evergrove itself (the launcher's default server), which gets the designed welcome copy. Any other
+    /// server shows its own description instead.
+    /// </summary>
+    public bool IsDefaultServer => IsSameServer(Info?.Url, Constants.DefaultServerUrl);
+
+    internal static bool IsSameServer(string? url, string defaultUrl)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var server) || !Uri.TryCreate(defaultUrl, UriKind.Absolute, out var other))
+            return false;
+
+        return server.Scheme == other.Scheme
+               && string.Equals(server.IdnHost, other.IdnHost, StringComparison.OrdinalIgnoreCase)
+               && server.Port == other.Port
+               && server.AbsolutePath.TrimEnd('/') == other.AbsolutePath.TrimEnd('/');
+    }
+
     /// <summary>True while the player's own game folder is used instead of the launcher's.</summary>
     public bool HasChosenClientFolder => !string.IsNullOrEmpty(Info.ClientDirectoryOverride);
 
@@ -414,6 +547,9 @@ public partial class Server : ObservableObject
 
         OnPropertyChanged(nameof(HasChosenClientFolder));
         OnPropertyChanged(nameof(UseLauncherClientFolderTooltip));
+
+        // A different folder: whatever Paused or Failed said was about the old one.
+        _ = RefreshInstallStateAsync(force: true);
 
         return true;
     }
@@ -453,10 +589,20 @@ public partial class Server : ObservableObject
 
         IsDownloading = true;
 
+        using var pause = new CancellationTokenSource();
+        _pause = pause;
+        var token = pause.Token;
+
+        BeginProgress(InstallStage.Checking);
+
         try
         {
             var check = await verifier.CheckAsync(new Progress<(int Done, int Total)>(p =>
-                StatusMessage = App.GetText("Text.Server.CheckingGameFiles", p.Done, p.Total)));
+            {
+                _checkDone = p.Done;
+                _checkTotal = p.Total;
+                StatusMessage = App.GetText("Text.Server.CheckingGameFiles", p.Done, p.Total);
+            }), token);
 
             if (check.UnknownCode.Count > 0)
             {
@@ -471,6 +617,8 @@ public partial class Server : ObservableObject
                 {
                     App.AddNotification(App.GetText("Text.Server.UnofficialCodeStuck", string.Join(Environment.NewLine, stuck.Take(10))), true);
 
+                    EndProgress(null);
+
                     return false;
                 }
 
@@ -481,18 +629,36 @@ public partial class Server : ObservableObject
             {
                 _logger.Info("Repairing {Count} client file(s) from the official download.", check.Bad.Count);
 
+                // Counted against the whole client, so a resumed download carries on from where it paused and files
+                // already in place count as done.
+                _downloadTotal = ClientPinSet.Official.All.Sum(pin => pin.Size);
+                _downloadBase = Math.Max(0, _downloadTotal - check.Bad.Sum(pin => pin.Size));
+                Interlocked.Exchange(ref _downloadedCounter, 0);
+                InstallStage = InstallStage.Downloading;
+
                 var failed = await verifier.RepairAsync(check.Bad, new Progress<(int Done, int Total)>(p =>
-                    StatusMessage = App.GetText("Text.Server.RepairingGameFiles", p.Done, p.Total)));
+                    StatusMessage = App.GetText("Text.Server.RepairingGameFiles", p.Done, p.Total)),
+                    token, bytes => Interlocked.Add(ref _downloadedCounter, bytes));
 
                 if (failed.Count > 0)
                 {
                     _logger.Error("Couldn't repair: {Files}.", string.Join(", ", failed.Select(pin => pin.Path)));
 
-                    App.AddNotification(App.GetText("Text.Server.RepairFailed", failed.Count, string.Join(Environment.NewLine, failed.Take(10).Select(pin => pin.Path))), true);
+                    // Shown by the action bar's "Show details", rather than at once: the bar already says what happened.
+                    _failureDetails = App.GetText("Text.Server.RepairFailed", failed.Count, string.Join(Environment.NewLine, failed.Take(10).Select(pin => pin.Path)));
+
+                    // "Stopped at" counts only what is in place: every file was tried, and these didn't land.
+                    _downloadBase = Math.Max(0, _downloadTotal - failed.Sum(pin => pin.Size));
+                    Interlocked.Exchange(ref _downloadedCounter, 0);
+                    EndProgress(InstallStage.Failed);
 
                     return false;
                 }
             }
+
+            // Mods and precache can't be paused; they're quick next to the download.
+            InstallStage = InstallStage.Preparing;
+            _pause = null;
 
             // Evergrove's client additions, made from the files just verified. The game runs without them if they fail.
             if (!ClientMods.TryApply(ClientDirectory, ClientPinSet.Official, out var modError))
@@ -504,7 +670,17 @@ public partial class Server : ObservableObject
 
             await PrecacheAsync();
 
+            EndProgress(InstallStage.Preparing);
+
             return true;
+        }
+        catch (Exception) when (token.IsCancellationRequested)
+        {
+            _logger.Info("The game file download for '{Name}' was paused.", Info.Name);
+
+            EndProgress(InstallStage.Paused);
+
+            return false;
         }
         catch (Exception ex)
         {
@@ -512,10 +688,13 @@ public partial class Server : ObservableObject
 
             App.AddNotification(App.GetText("Text.Server.CheckFailed"), true);
 
+            EndProgress(null);
+
             return false;
         }
         finally
         {
+            _pause = null;
             IsDownloading = false;
         }
     }
