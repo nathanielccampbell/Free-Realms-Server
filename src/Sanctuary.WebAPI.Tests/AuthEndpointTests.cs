@@ -209,6 +209,49 @@ public class AuthEndpointTests
     }
 
     [TestMethod]
+    [DataRow("alice ")]
+    [DataRow(" alice")]
+    [DataRow("alic\u00e9")]
+    [DataRow("al\u0131ce")]
+    [DataRow("alice\n")]
+    [DataRow("ali ce")]
+    [DataRow("\uff41lice")]
+    public async Task ANameRegistrationWouldRefuseIsUnknownEvenWithTheRightPassword(string username)
+    {
+        // The test database compares names exactly, so this shows only that such names are refused before the
+        // lookup, as an unknown name is.
+        using var host = new WebAPIHost();
+        await host.StartAsync();
+
+        using var response = await host.LoginAsync(username);
+        using var unknown = await host.LoginAsync("nobody");
+
+        Assert.AreEqual(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.AreEqual(await unknown.Content.ReadAsStringAsync(), await response.Content.ReadAsStringAsync());
+    }
+
+    [TestMethod]
+    public void AccountNamesAreWhatRegistrationAccepts()
+    {
+        foreach (var name in new[] { "abc", "alice", "Alice_2.0", new string('a', 50), "___", "..." })
+            Assert.IsTrue(Sanctuary.WebAPI.Security.AccountNames.IsValid(name), name);
+
+        foreach (var name in new[] { null, "", "ab", new string('a', 51), "alice ", "alic\u00e9", "al\u0131ce", "\u212Aelvin", "alice\n", "a-b-c", "a\u200Bbc" })
+            Assert.IsFalse(Sanctuary.WebAPI.Security.AccountNames.IsValid(name), name);
+
+        // The register attribute uses the same pattern and lengths.
+        var property = typeof(Sanctuary.WebAPI.Models.RegisterRequestModel).GetProperty("Username")!;
+        var pattern = (System.ComponentModel.DataAnnotations.RegularExpressionAttribute)property
+            .GetCustomAttributes(typeof(System.ComponentModel.DataAnnotations.RegularExpressionAttribute), false).Single();
+        var length = (System.ComponentModel.DataAnnotations.StringLengthAttribute)property
+            .GetCustomAttributes(typeof(System.ComponentModel.DataAnnotations.StringLengthAttribute), false).Single();
+
+        Assert.AreEqual(Sanctuary.WebAPI.Security.AccountNames.Pattern, pattern.Pattern);
+        Assert.AreEqual(Sanctuary.WebAPI.Security.AccountNames.MinLength, length.MinimumLength);
+        Assert.AreEqual(Sanctuary.WebAPI.Security.AccountNames.MaxLength, length.MaximumLength);
+    }
+
+    [TestMethod]
     public async Task SpreadOutGuessingLocksTheAccountExceptForAddressesThatLoggedInBefore()
     {
         using var host = new WebAPIHost(Lockout(perAddress: 100, perAccount: 4));
