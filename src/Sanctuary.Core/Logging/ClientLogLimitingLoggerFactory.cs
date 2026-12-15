@@ -49,7 +49,9 @@ public sealed class ClientLogLimitingLogger : ILogger
 {
     /// <summary>
     /// The event id of a line that is a record, not a diagnostic: coins or stars paid. A player must not be able to use
-    /// up his own allowance with junk and have his payouts reduced to a count. Only for lines the game itself paces.
+    /// up his own allowance with junk and have his payouts reduced to a count. Only for lines the server itself paces (a
+    /// paid win, a daily spin), never for one a client can repeat at will: "once a game" isn't paced, since a client can
+    /// close a game and open the next at once.
     /// </summary>
     public static readonly EventId Record = new(9100, "Record");
 
