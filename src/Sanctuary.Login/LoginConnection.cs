@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 using Sanctuary.Core.Configuration;
 using Sanctuary.Core.Cryptography;
 using Sanctuary.Core.IO;
+using Sanctuary.Core.Logging;
 using Sanctuary.Login.Handlers;
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common;
@@ -19,6 +20,7 @@ namespace Sanctuary.Login;
 public class LoginConnection : LoginServerConnection
 {
     private readonly ILogger _logger;
+    private readonly ClientLogAllowance _logAllowance = new();
 
     private ICipher _cipher;
     private bool _useEncryption = true; // Hardcoded in the client.
@@ -48,6 +50,9 @@ public class LoginConnection : LoginServerConnection
             : DisconnectReason;
 
         _logger.LogInformation("{connection} disconnected. {reason}", this, reason);
+
+        if (_logAllowance.HeldBack is var heldBack and > 0)
+            _logger.LogInformation("{connection}'s packets caused {count} more log lines that were held back.", this, heldBack);
     }
 
     public override void OnRoutePacket(Span<byte> data)
@@ -67,7 +72,9 @@ public class LoginConnection : LoginServerConnection
             return;
         }
 
-        OnHandlePacket(data.Slice(0, finalLength));
+        // Lines the handlers log while handling this packet count against this connection's share (ClientLogAllowance).
+        using (ClientLogScope.Enter(_logAllowance, this))
+            OnHandlePacket(data.Slice(0, finalLength));
     }
 
     private void OnHandlePacket(Span<byte> data)

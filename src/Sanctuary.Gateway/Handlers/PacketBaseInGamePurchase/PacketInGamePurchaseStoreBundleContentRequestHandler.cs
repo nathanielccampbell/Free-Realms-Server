@@ -49,16 +49,26 @@ public static class PacketInGamePurchaseStoreBundleContentRequestHandler
 
         // Definitions first, then the response: the client counts a bundle's contents as arrived only if they are
         // already there when it handles the response (StoreBundleContentReply).
+        // Ids the server doesn't know are counted and logged once for the packet: a line each would let one packet
+        // write 256.
+        var unknownIds = 0;
+        var firstUnknownId = 0;
+
         var reply = StoreBundleContentReply.Build(packet, itemId =>
         {
             if (!_resourceManager.ClientItemDefinitions.TryGetValue(itemId, out var clientItemDefinition))
             {
-                _logger.LogWarning("Received request for unknown item definition. Id: {id}", itemId);
+                if (unknownIds++ == 0)
+                    firstUnknownId = itemId;
+
                 return null;
             }
 
             return ItemDefinitionHelper.GetPlayerItemDefinition(connection.Player, _resourceManager, clientItemDefinition);
         });
+
+        if (unknownIds > 0)
+            _logger.LogWarning("{connection} asked for {count} unknown item definitions in one bundle content request (the first: {id}).", connection, unknownIds, firstUnknownId);
 
         foreach (var replyPacket in reply.Packets)
             connection.SendTunneled(replyPacket);

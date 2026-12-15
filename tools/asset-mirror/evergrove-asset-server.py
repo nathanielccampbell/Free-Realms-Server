@@ -20,6 +20,7 @@ import argparse
 import asyncio
 import os
 import signal
+import stat
 import sys
 import urllib.parse
 
@@ -29,26 +30,51 @@ IDLE_TIMEOUT = 15
 MAX_REQUESTS_PER_CONNECTION = 1000
 MAX_CONNECTIONS = 1000
 MAX_CONNECTIONS_PER_ADDRESS = 32
+# The server's own errors while answering are printed at most once a minute, with a count: a stranger can repeat the
+# request that causes one as often as they like.
+ERROR_PRINT_INTERVAL = 60
 REPORTS = {"SHA256SUMS", "MISSING.txt", "BAD.txt", "FAILED.txt", "SKIPPED-CODE.txt", "ALIASES.txt",
            "SUBSTITUTES-REPORT.txt"}
 # The only files an alias may serve in place of one the copy has (evergrove-asset-substitutes.py's patched manifest).
 REPLACEABLE = {"manifest.txt.z", "manifest.crc"}
 
 
+def is_plain_relative(relative):
+    """A path inside the folder: "/"-separated parts, none empty, "." or "..", and no backslash, NUL or line break."""
+    if any(c in relative for c in "\\\0\r\n"):
+        return False
+    return all(part not in ("", ".", "..") for part in relative.split("/"))
+
+
 def load_table(folder, prefix):
-    """URL path -> (file path, size), for every file SHA256SUMS lists."""
+    """
+    URL path -> (file path, size), for every file SHA256SUMS lists. A line whose path has an empty, "." or ".." part
+    (or a backslash, NUL or line break), or names anything but a regular file (a FIFO would stop the whole server in
+    open()), is left out, and the number left out is printed. The mirror and the substitutes tool never write such a
+    line. Symbolic links are followed as before: only the folder's owner can make one.
+    """
     table = {}
+    refused = 0
     with open(os.path.join(folder, "SHA256SUMS"), encoding="utf-8") as sums:
         for line in sums:
             relative = line.rstrip("\n")[66:]
             if not relative or relative in REPORTS:
                 continue
+            if not is_plain_relative(relative):
+                refused += 1
+                continue
             path = os.path.join(folder, *relative.split("/"))
             try:
-                size = os.path.getsize(path)
+                info = os.stat(path)
             except OSError:
                 continue
-            table[f"{prefix}/{relative}"] = (path, size)
+            if not stat.S_ISREG(info.st_mode):
+                refused += 1
+                continue
+            table[f"{prefix}/{relative}"] = (path, info.st_size)
+    if refused:
+        print(f"Left out {refused} SHA256SUMS line(s) naming a path outside the copy, or something that isn't a file.",
+              flush=True)
     return table
 
 
@@ -110,6 +136,8 @@ class AssetServer:
         self.aliases = apply_aliases(folder, prefix, self.table)
         self.connections = 0
         self.per_address = {}
+        self.errors_since_print = 0
+        self.last_error_print = None
 
     def reload(self):
         try:
@@ -149,8 +177,17 @@ class AssetServer:
                 try:
                     if not await self.respond(head, writer):
                         return
-                except (ConnectionError, OSError):
+                except (ConnectionError, OSError, RuntimeError):
+                    # The client went away mid-answer (a transport that is closing raises RuntimeError): its
+                    # connection ends quietly.
                     return
+                except Exception as error:
+                    # The server's own bug: one line now and then, not a traceback for every request.
+                    self.print_error(error)
+                    return
+
+                # One connection's pipelined requests take turns with everyone else's, a request at a time.
+                await asyncio.sleep(0)
         finally:
             self.connections -= 1
             remaining = self.per_address[address] - 1
@@ -159,6 +196,16 @@ class AssetServer:
             else:
                 del self.per_address[address]
             writer.close()
+
+    def print_error(self, error):
+        now = asyncio.get_running_loop().time()
+        if self.last_error_print is not None and now - self.last_error_print < ERROR_PRINT_INTERVAL:
+            self.errors_since_print += 1
+            return
+        print(f"Error answering a request: {type(error).__name__}: {error} "
+              f"({self.errors_since_print} more since the last line like this)", flush=True)
+        self.last_error_print = now
+        self.errors_since_print = 0
 
     async def respond(self, head, writer):
         """Answers one request. False when the connection should close."""
@@ -215,7 +262,8 @@ class AssetServer:
                 f"Connection: {'keep-alive' if keep_alive else 'close'}\r\n\r\n").encode("latin-1"))
             await writer.drain()
 
-            if method == "GET":
+            # sendfile refuses a count of 0 (ValueError), and an empty file has nothing to send.
+            if method == "GET" and size > 0:
                 await asyncio.get_running_loop().sendfile(writer.transport, file, 0, size)
 
         return keep_alive

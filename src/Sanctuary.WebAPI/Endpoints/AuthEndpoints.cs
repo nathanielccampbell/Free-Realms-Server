@@ -61,6 +61,22 @@ public static class AuthEndpoints
         if (!MiniValidator.TryValidate(request, out var errors))
             return Results.ValidationProblem(errors);
 
+        // Trailing spaces have always found the account (the database ignores them when it compares), and launchers
+        // don't trim what was typed or remembered, so they are dropped here, once: the check, the lockout and the
+        // lookup all see the same name.
+        request.Username = AccountNames.TrimTrailingSpaces(request.Username);
+
+        // Only a name registration accepts can be an account (AccountNames), so any other name is answered like an
+        // unknown one, after as long, without looking it up.
+        if (!AccountNames.IsValid(request.Username))
+        {
+            BC.Verify(request.Password, _dummyPasswordHash.Value);
+
+            _logger.LogWarning("Login failed, not a name registration accepts: {Username}", PacketLog.Text(request.Username, 64));
+
+            return Results.Unauthorized();
+        }
+
         var address = ClientAddress.GetKey(context);
 
         // Checked before the password, so a locked-out attacker learns nothing from further guesses.

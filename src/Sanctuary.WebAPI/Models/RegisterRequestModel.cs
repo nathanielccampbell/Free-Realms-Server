@@ -1,12 +1,14 @@
 ﻿using System.ComponentModel.DataAnnotations;
 
+using Sanctuary.WebAPI.Security;
+
 namespace Sanctuary.WebAPI.Models;
 
 public class RegisterRequestModel
 {
     [Required(ErrorMessage = "Username is required.")]
-    [StringLength(50, MinimumLength = 3, ErrorMessage = "Username must be between 3 and 50 characters long.")]
-    [RegularExpression(@"^[a-zA-Z0-9_.]+$", ErrorMessage = "Username can only contain letters, numbers, underscores, and dots.")]
+    [StringLength(AccountNames.MaxLength, MinimumLength = AccountNames.MinLength, ErrorMessage = "Username must be between 3 and 50 characters long.")]
+    [RegularExpression(AccountNames.Pattern, ErrorMessage = "Username can only contain letters, numbers, underscores, and dots.")]
     public required string Username { get; set; }
 
     [Required(ErrorMessage = "Password is required.")]

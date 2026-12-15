@@ -15,6 +15,7 @@ using Sanctuary.Core.Configuration;
 using Sanctuary.Core.Cryptography;
 using Sanctuary.Core.Helpers;
 using Sanctuary.Core.IO;
+using Sanctuary.Core.Logging;
 using Sanctuary.Database;
 using Sanctuary.Database.Entities;
 using Sanctuary.Game;
@@ -33,6 +34,7 @@ namespace Sanctuary.Gateway;
 public class GatewayConnection : UdpConnection
 {
     private readonly ILogger _logger;
+    private readonly ClientLogAllowance _logAllowance = new();
     private readonly LoginClient _loginClient;
     private ulong _loginSession;
     private readonly IZoneManager _zoneManager;
@@ -107,6 +109,9 @@ public class GatewayConnection : UdpConnection
         GetStats(out var stats);
 
         _logger.LogInformation("{connection} disconnected. {reason} (most reliable data waiting for it at once: {pending} KiB)", this, reason, stats.MaxPendingBytes / 1024);
+
+        if (_logAllowance.HeldBack is var heldBack and > 0)
+            _logger.LogInformation("{connection}'s packets caused {count} more log lines that were held back.", this, heldBack);
 
         // Just in case check if player is null.
         if (Player is null)
@@ -206,7 +211,9 @@ public class GatewayConnection : UdpConnection
             return;
         }
 
-        OnHandlePacket(data.Slice(0, finalLength));
+        // Lines the handlers log while handling this packet count against this connection's share (ClientLogAllowance).
+        using (ClientLogScope.Enter(_logAllowance, this))
+            OnHandlePacket(data.Slice(0, finalLength));
     }
 
     private void OnHandlePacket(Span<byte> data)

@@ -11,6 +11,7 @@ using Sanctuary.Game.Minigames;
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
 using Sanctuary.Core.Helpers;
+using Sanctuary.Core.Logging;
 
 namespace Sanctuary.Gateway.Handlers;
 
@@ -228,7 +229,7 @@ public static class DailyWheelHandler
             player.Coins = dbCharacter.Coins;
         }
 
-        _logger.LogInformation("Player {player} spun the daily wheel and won {coins} coins.", player.Guid, wheel.Slots[slot].Coins);
+        _logger.LogInformation(ClientLogLimitingLogger.Record, "Player {player} spun the daily wheel and won {coins} coins.", player.Guid, wheel.Slots[slot].Coins);
 
         connection.SendTunneled(session.Message("OnSpinInfoMsg", slot));
     }
