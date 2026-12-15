@@ -3,12 +3,11 @@
              xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-             xmlns:m="using:Launcher.Models"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:md="clr-namespace:LiveMarkdown.Avalonia;assembly=LiveMarkdown.Avalonia"
              xmlns:vm="using:Launcher.ViewModels"
-             d:DesignHeight="550"
-             d:DesignWidth="650"
+             d:DesignHeight="690"
+             d:DesignWidth="892"
              x:DataType="vm:Server"
              mc:Ignorable="d">
 
@@ -16,130 +15,323 @@
     <vm:Server />
   </Design.DataContext>
 
-  <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,*,Auto,Auto">
+  <Grid RowDefinitions="300,*,92">
 
-    <!-- Title & Refresh Row -->
-    <Grid Grid.Row="0"
-          Margin="0,30,30,10"
-          HorizontalAlignment="Center"
-          VerticalAlignment="Center"
-          ColumnDefinitions="Auto,Auto">
+    <!-- Banner: a low sun behind three tree lines (original artwork, launcher_redesign/lodge-reference.html) -->
+    <Panel Grid.Row="0"
+           Background="{StaticResource Color.Banner.Sky}"
+           ClipToBounds="True">
+      <!--
+        The art is 852x300; scaled to fill the width and anchored to the bottom, so the front ridge meets the content.
+        It hangs 2 px below the banner (clipped) so display scaling can't leave a line of sky above the content.
+      -->
+      <Viewbox Width="892"
+               Height="314.1"
+               Margin="0,0,0,-2"
+               VerticalAlignment="Bottom"
+               IsHitTestVisible="False"
+               Stretch="Uniform">
+        <Canvas Width="852"
+                Height="300"
+                ClipToBounds="True">
+          <Ellipse Canvas.Left="606"
+                   Canvas.Top="142"
+                   Width="108"
+                   Height="108"
+                   Fill="{StaticResource Color.Accent}" />
+          <Path Data="{StaticResource Banner.RidgeBack}"
+                Fill="{StaticResource Color.Banner.RidgeBack}"
+                Stretch="None" />
+          <Path Data="{StaticResource Banner.RidgeMid}"
+                Fill="{StaticResource Color.Banner.RidgeMid}"
+                Stretch="None" />
+          <Path Data="{StaticResource Banner.RidgeFront}"
+                Fill="{StaticResource Color.Bg.Base}"
+                Stretch="None" />
+        </Canvas>
+      </Viewbox>
 
-      <!-- Refresh Status -->
-      <Button Grid.Column="0"
-              VerticalAlignment="Center"
-              Classes="no_background"
-              Command="{Binding RefreshCommand}">
-        <Path Width="18"
-              Height="18"
-              Classes.rotating="{Binding RefreshCommand.IsRunning}"
-              Data="{StaticResource Icons.Loading}"
-              Stretch="Fill" />
-      </Button>
-
-      <!-- Title -->
-      <Border Grid.Column="1">
+      <StackPanel MaxWidth="520"
+                  Margin="40,34,0,0"
+                  HorizontalAlignment="Left"
+                  VerticalAlignment="Top"
+                  Spacing="10">
         <TextBlock FontFamily="{StaticResource FontDisplay}"
-                   FontSize="34"
+                   FontSize="48"
                    FontWeight="Bold"
-                   Text="{Binding Info.Name, Mode=OneWay}" />
-      </Border>
-    </Grid>
+                   Foreground="{StaticResource Color.Text.Primary}"
+                   LineHeight="50"
+                   MaxLines="2"
+                   Text="{Binding Info.Name, Mode=OneWay}"
+                   TextTrimming="CharacterEllipsis"
+                   TextWrapping="Wrap"
+                   ToolTip.Tip="{Binding Info.Name, Mode=OneWay}" />
+        <TextBlock FontSize="18"
+                   FontWeight="Normal"
+                   Foreground="{StaticResource Color.Text.Secondary}"
+                   IsVisible="{Binding IsDefaultServer}"
+                   Text="{StaticResource Text.Lodge.Tagline}"
+                   TextWrapping="Wrap" />
+      </StackPanel>
+    </Panel>
 
-    <!-- Server Status / Player Count -->
+    <!-- Content: Evergrove's own two columns, or another server's own description -->
     <Grid Grid.Row="1"
-          HorizontalAlignment="Center"
-          ColumnDefinitions="Auto,Auto">
-      <StackPanel Grid.Column="0"
-                  Margin="0,0,10,0"
-                  HorizontalAlignment="Center"
-                  Orientation="Horizontal"
-                  Spacing="2.5">
-        <TextBlock FontFamily="{StaticResource FontDefault}"
-                   FontSize="15"
-                   Text="{StaticResource Text.ServerStatus}" />
-        <TextBlock FontFamily="{StaticResource FontDefault}"
-                   FontSize="15"
-                   Foreground="{Binding ServerStatusFill}"
-                   Text="{Binding Status, Mode=TwoWay}" />
+          Margin="40,8,40,24"
+          ColumnDefinitions="*,44,*"
+          IsVisible="{Binding IsDefaultServer}">
+
+      <StackPanel Grid.Column="0" Spacing="16">
+        <TextBlock Classes="lodge-label" Text="{StaticResource Text.Lodge.InTheGrove}" />
+
+        <Grid ColumnDefinitions="Auto,*">
+          <Border Width="36"
+                  Height="36"
+                  Margin="0,0,14,0"
+                  VerticalAlignment="Top"
+                  Background="{StaticResource Color.Bg.Raised}"
+                  CornerRadius="8">
+            <Viewbox Width="18" Height="18">
+              <Path Classes="lodge-stroke"
+                    Data="{StaticResource Icons.Lodge.Blocks}"
+                    Stroke="{StaticResource Color.Accent}" />
+            </Viewbox>
+          </Border>
+          <StackPanel Grid.Column="1" Spacing="2">
+            <TextBlock Classes="lodge-strong" Text="{StaticResource Text.Lodge.Feature1.Title}" />
+            <TextBlock Classes="lodge-body" Text="{StaticResource Text.Lodge.Feature1.Body}" />
+          </StackPanel>
+        </Grid>
+
+        <Grid ColumnDefinitions="Auto,*">
+          <Border Width="36"
+                  Height="36"
+                  Margin="0,0,14,0"
+                  VerticalAlignment="Top"
+                  Background="{StaticResource Color.Bg.Raised}"
+                  CornerRadius="8">
+            <Viewbox Width="18" Height="18">
+              <Path Classes="lodge-stroke"
+                    Data="{StaticResource Icons.Lodge.House}"
+                    Stroke="{StaticResource Color.Accent}" />
+            </Viewbox>
+          </Border>
+          <StackPanel Grid.Column="1" Spacing="2">
+            <TextBlock Classes="lodge-strong" Text="{StaticResource Text.Lodge.Feature2.Title}" />
+            <TextBlock Classes="lodge-body" Text="{StaticResource Text.Lodge.Feature2.Body}" />
+          </StackPanel>
+        </Grid>
+
+        <Grid ColumnDefinitions="Auto,*">
+          <Border Width="36"
+                  Height="36"
+                  Margin="0,0,14,0"
+                  VerticalAlignment="Top"
+                  Background="{StaticResource Color.Bg.Raised}"
+                  CornerRadius="8">
+            <Viewbox Width="18" Height="18">
+              <Path Classes="lodge-stroke"
+                    Data="{StaticResource Icons.Lodge.Friends}"
+                    Stroke="{StaticResource Color.Accent}" />
+            </Viewbox>
+          </Border>
+          <StackPanel Grid.Column="1" Spacing="2">
+            <TextBlock Classes="lodge-strong" Text="{StaticResource Text.Lodge.Feature3.Title}" />
+            <TextBlock Classes="lodge-body" Text="{StaticResource Text.Lodge.Feature3.Body}" />
+          </StackPanel>
+        </Grid>
       </StackPanel>
 
-      <StackPanel Grid.Column="1"
-                  HorizontalAlignment="Center"
-                  Orientation="Horizontal">
-        <TextBlock FontFamily="{StaticResource FontDefault}"
-                   FontSize="15"
-                   Text="{StaticResource Text.OnlinePlayers}" />
-        <TextBlock Width="30"
-                   FontFamily="{StaticResource FontDefault}"
-                   FontSize="15"
-                   Text="{Binding OnlinePlayers, Mode=OneWay}" />
+      <StackPanel Grid.Column="2" Spacing="16">
+        <TextBlock Classes="lodge-label" Text="{StaticResource Text.Lodge.FirstTime}" />
+
+        <StackPanel Spacing="14">
+          <Grid ColumnDefinitions="Auto,*">
+            <Border Width="28"
+                    Height="28"
+                    Margin="0,0,14,0"
+                    VerticalAlignment="Top"
+                    BorderBrush="{StaticResource Color.Border.Step}"
+                    BorderThickness="1"
+                    CornerRadius="14">
+              <TextBlock HorizontalAlignment="Center"
+                         FontSize="14"
+                         FontWeight="Bold"
+                         Foreground="{StaticResource Color.Text.Secondary}"
+                         Text="1" />
+            </Border>
+            <TextBlock Grid.Column="1"
+                       Padding="0,3,0,0"
+                       VerticalAlignment="Top"
+                       Classes="lodge-body">
+              <Run FontWeight="Bold"
+                   Foreground="{StaticResource Color.Text.Primary}"
+                   Text="{StaticResource Text.Lodge.Step1.Title}" /><Run Text="{StaticResource Text.Lodge.Step1.Body}" />
+            </TextBlock>
+          </Grid>
+
+          <Grid ColumnDefinitions="Auto,*">
+            <Border Width="28"
+                    Height="28"
+                    Margin="0,0,14,0"
+                    VerticalAlignment="Top"
+                    BorderBrush="{StaticResource Color.Border.Step}"
+                    BorderThickness="1"
+                    CornerRadius="14">
+              <TextBlock HorizontalAlignment="Center"
+                         FontSize="14"
+                         FontWeight="Bold"
+                         Foreground="{StaticResource Color.Text.Secondary}"
+                         Text="2" />
+            </Border>
+            <TextBlock Grid.Column="1"
+                       Padding="0,3,0,0"
+                       VerticalAlignment="Top"
+                       Classes="lodge-body">
+              <Run FontWeight="Bold"
+                   Foreground="{StaticResource Color.Text.Primary}"
+                   Text="{StaticResource Text.Lodge.Step2.Title}" /><Run Text="{StaticResource Text.Lodge.Step2.Body}" />
+            </TextBlock>
+          </Grid>
+
+          <Grid ColumnDefinitions="Auto,*">
+            <Border Width="28"
+                    Height="28"
+                    Margin="0,0,14,0"
+                    VerticalAlignment="Top"
+                    BorderBrush="{StaticResource Color.Border.Step}"
+                    BorderThickness="1"
+                    CornerRadius="14">
+              <TextBlock HorizontalAlignment="Center"
+                         FontSize="14"
+                         FontWeight="Bold"
+                         Foreground="{StaticResource Color.Text.Secondary}"
+                         Text="3" />
+            </Border>
+            <TextBlock Grid.Column="1"
+                       Padding="0,3,0,0"
+                       VerticalAlignment="Top"
+                       Classes="lodge-body">
+              <Run FontWeight="Bold"
+                   Foreground="{StaticResource Color.Text.Primary}"
+                   Text="{StaticResource Text.Lodge.Step3.Title}" /><Run Text="{StaticResource Text.Lodge.Step3.Body}" />
+            </TextBlock>
+          </Grid>
+        </StackPanel>
       </StackPanel>
     </Grid>
 
-    <!-- Server Description -->
-    <Border Grid.Row="2"
-            Margin="20"
-            Padding="16"
-            Background="{StaticResource Color.Description}"
-            BorderBrush="{StaticResource Color.Border}"
-            BorderThickness="1"
-            CornerRadius="12">
+    <!-- Another server: its own Markdown description (untrusted text; only http/https links open) -->
+    <DockPanel Grid.Row="1"
+               Margin="40,8,40,24"
+               IsVisible="{Binding !IsDefaultServer}">
+      <TextBlock Margin="0,0,0,12"
+                 Classes="lodge-label"
+                 DockPanel.Dock="Top"
+                 Text="{StaticResource Text.Lodge.AboutServer}" />
       <ScrollViewer HorizontalScrollBarVisibility="Disabled">
         <md:MarkdownRenderer LinkCommand="{Binding OpenUriCommand}" MarkdownBuilder="{Binding MarkdownBuilder}" />
       </ScrollViewer>
+    </DockPanel>
+
+    <!--
+      Action bar (HANDOFF section 6): what the game files and the server allow, and one main button that becomes
+      Install, Pause, Resume, Retry or Play. Every text and state comes from the view-model (ViewModels/Server.Install.cs).
+    -->
+    <Border Grid.Row="2"
+            Padding="40,0,28,0"
+            Background="{StaticResource Color.Bg.Rail}"
+            BorderBrush="{StaticResource Color.Border.Subtle}"
+            BorderThickness="0,1,0,0">
+      <Grid ColumnDefinitions="*,Auto">
+        <!-- Read out by screen readers when it changes (Online, Offline, download done or failed) -->
+        <StackPanel Grid.Column="0"
+                    Margin="0,0,24,0"
+                    VerticalAlignment="Center"
+                    AutomationProperties.LiveSetting="Polite"
+                    Spacing="6">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Viewbox Width="18"
+                     Height="18"
+                     VerticalAlignment="Center"
+                     IsVisible="{Binding ShowWarningIcon}">
+              <Path Classes="lodge-stroke"
+                    Data="{StaticResource Icons.Lodge.Warning}"
+                    Stroke="{StaticResource Color.Status.Warning}"
+                    StrokeThickness="2" />
+            </Viewbox>
+            <TextBlock Classes="lodge-strong"
+                       Text="{Binding ActionHeadline, Mode=OneWay}"
+                       TextTrimming="CharacterEllipsis" />
+            <TextBlock Margin="2,0,0,0"
+                       Classes="lodge-meta"
+                       FontFeatures="+tnum"
+                       IsVisible="{Binding ActionHeadlineNumbers, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                       Text="{Binding ActionHeadlineNumbers, Mode=OneWay}" />
+          </StackPanel>
+
+          <ProgressBar Classes="lodge-progress"
+                       IsVisible="{Binding ShowProgress}"
+                       Maximum="{Binding ProgressMaximum}"
+                       Value="{Binding ProgressValue}" />
+
+          <StackPanel IsVisible="{Binding !ShowProgress}"
+                      Orientation="Horizontal"
+                      Spacing="6">
+            <TextBlock Classes="lodge-meta"
+                       IsVisible="{Binding HasActionDetail}"
+                       Text="{Binding ActionDetail, Mode=OneWay}"
+                       TextTrimming="CharacterEllipsis" />
+            <TextBlock Classes="lodge-separator" IsVisible="{Binding HasActionSeparator}" />
+            <Button Classes="lodge-link"
+                    Command="{Binding ActionLinkClickedCommand}"
+                    IsVisible="{Binding HasActionLink}">
+              <TextBlock Text="{Binding ActionLinkText, Mode=OneWay}" />
+            </Button>
+          </StackPanel>
+        </StackPanel>
+
+        <StackPanel Grid.Column="1"
+                    VerticalAlignment="Center"
+                    Orientation="Horizontal"
+                    Spacing="12">
+          <!--
+            Install options (HANDOFF section 7): the folder controls, a full check, and Remove server, which used to be a
+            bare trash button beside Play. Remove opens a confirm dialog, so it can't happen in one click.
+          -->
+          <Button Width="48"
+                  Height="48"
+                  AutomationProperties.Name="{StaticResource Text.Lodge.InstallOptions}"
+                  Classes="lodge-icon"
+                  ToolTip.Tip="{StaticResource Text.Lodge.InstallOptions}">
+            <Button.Flyout>
+              <MenuFlyout FlyoutPresenterClasses="lodge-menu" Placement="TopEdgeAlignedRight">
+                <MenuItem Command="{Binding ChooseClientFolderCommand}" Header="{StaticResource Text.Lodge.Menu.UseExisting}" />
+                <MenuItem Command="{Binding UseLauncherClientFolderCommand}"
+                          Header="{StaticResource Text.Lodge.Menu.UseOwn}"
+                          IsVisible="{Binding HasChosenClientFolder}"
+                          ToolTip.Tip="{Binding UseLauncherClientFolderTooltip}" />
+                <MenuItem Command="{Binding OpenFolderCommand}" Header="{StaticResource Text.Lodge.Menu.OpenFolder}" />
+                <MenuItem Command="{Binding InstallCommand}" Header="{StaticResource Text.Lodge.Menu.Repair}" />
+                <Separator />
+                <MenuItem Command="{Binding RemoveServerCommand}" Header="{StaticResource Text.Lodge.Menu.Remove}" />
+              </MenuFlyout>
+            </Button.Flyout>
+            <Viewbox Width="20" Height="20">
+              <Path Classes="lodge-stroke"
+                    Data="{StaticResource Icons.Lodge.More}"
+                    Fill="{StaticResource Color.Text.Muted}"
+                    StrokeThickness="0" />
+            </Viewbox>
+          </Button>
+          <Button Classes="lodge-primary"
+                  Classes.outline="{Binding PrimaryIsOutline}"
+                  Command="{Binding PrimaryActionClickedCommand}"
+                  Content="{Binding PrimaryLabel, Mode=OneWay}"
+                  IsEnabled="{Binding PrimaryEnabled}"
+                  IsVisible="{Binding ShowPrimary}" />
+        </StackPanel>
+      </Grid>
     </Border>
-
-    <!-- Server Play / Update Status -->
-    <StackPanel Grid.Row="3"
-                HorizontalAlignment="Center"
-                VerticalAlignment="Center">
-      <Button HorizontalAlignment="Center"
-              Classes="play"
-              Command="{Binding PlayCommand}"
-              Content="{StaticResource Text.Server.Play}"
-              IsEnabled="{Binding IsEnabled}"
-              IsVisible="{Binding PlayCommand.IsRunning, Converter={x:Static BoolConverters.Not}}" />
-      <TextBlock FontFamily="{StaticResource FontDefault}"
-                 FontSize="14"
-                 IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                 Text="{Binding StatusMessage, Mode=OneWay}" />
-    </StackPanel>
-
-    <!-- Client Folder -->
-    <StackPanel Grid.Row="4"
-                Margin="0,0,15,15"
-                HorizontalAlignment="Right"
-                Orientation="Horizontal"
-                Spacing="8">
-      <Button Classes="flat primary"
-              Command="{Binding ChooseClientFolderCommand}"
-              CornerRadius="5"
-              ToolTip.Tip="{StaticResource Text.Server.ChooseClientFolder.Tooltip}">
-        <Path Width="16"
-              Height="16"
-              Data="{StaticResource Icons.Add}"
-              Stretch="Fill" />
-      </Button>
-      <Button Classes="flat primary"
-              Command="{Binding UseLauncherClientFolderCommand}"
-              CornerRadius="5"
-              IsVisible="{Binding HasChosenClientFolder}"
-              ToolTip.Tip="{Binding UseLauncherClientFolderTooltip}">
-        <Path Width="16"
-              Height="16"
-              Data="{StaticResource Icons.Home}"
-              Stretch="Fill" />
-      </Button>
-      <Button Classes="flat primary"
-              Command="{Binding OpenFolderCommand}"
-              CornerRadius="5"
-              ToolTip.Tip="{StaticResource Text.Server.ClientFolder.Tooltip}">
-        <Path Width="16"
-              Height="16"
-              Data="{StaticResource Icons.Folder}"
-              Stretch="Fill" />
-      </Button>
-    </StackPanel>
   </Grid>
 </UserControl>

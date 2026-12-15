@@ -2,11 +2,11 @@
   <img src="images/banner.svg" alt="Free Realms Evergrove: a Free Realms server built around creative housing" width="100%">
 
   <p>
-    <a href="https://github.com/Lxzxrus/Free-Realms-Server/releases/latest"><strong>Download the launcher</strong></a>
+    <a href="https://github.com/nathanielccampbell/Free-Realms-Server/releases/latest"><strong>Download the launcher</strong></a>
     ·
     <a href="https://discord.gg/5kX5hh7skx">Discord</a>
     ·
-    <a href="https://github.com/Lxzxrus/Free-Realms-Server/issues">Report a bug</a>
+    <a href="https://github.com/nathanielccampbell/Free-Realms-Server/issues">Report a bug</a>
   </p>
 </div>
 
@@ -28,7 +28,7 @@ Quests, fishing, Mining, trading, chat and more come with it, with new content a
 
 ## Playing
 
-1. Download the launcher from the [latest release](https://github.com/Lxzxrus/Free-Realms-Server/releases/latest):
+1. Download the launcher from the [latest release](https://github.com/nathanielccampbell/Free-Realms-Server/releases/latest):
    `EvergroveLauncher-win-Setup.exe` on Windows, `EvergroveLauncher.AppImage` on Linux. The installer isn't
    code-signed, so Windows may warn you the first time: **More info**, then **Run anyway**.
 2. Register with the button under the login form, then press **Play**. The first time, the launcher downloads the

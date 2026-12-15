@@ -100,7 +100,8 @@ public static class MimicHandler
             return;
         }
 
-        _logger.LogInformation("Minigame: {player} {result} {recipe} with {score} points ({seconds} s by the client's clock).",
+        // An accepted win is a record (paid, and paced by the server's clock); a loss is the client's to repeat.
+        _logger.LogInformation(MinigameLog.ForMimicResult(result), "Minigame: {player} {result} {recipe} with {score} points ({seconds} s by the client's clock).",
             player.Guid, result, game.Recipe.Name, game.Score, game.ReportedSeconds);
     }
 }

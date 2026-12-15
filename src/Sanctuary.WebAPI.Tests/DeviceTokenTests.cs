@@ -54,7 +54,7 @@ public class DeviceTokenTests
         await host.StartAsync();
 
         // Today's answer, byte for byte: two properties and nothing else.
-        var oldAnswer = new Regex("^\\{\"sessionId\":\"[0-9a-f]{32}\",\"launchArguments\":\"AssetDelivery:IndirectServerAddress=http://assets\\.example Portrait:UploadUrl=https://play\\.example/image/[0-9a-f]{64}\"\\}$");
+        var oldAnswer = new Regex("^\\{\"sessionId\":\"[0-9a-f]{32}\",\"launchArguments\":\"AssetDelivery:IndirectServerAddress=http://assets\\.example Portrait:UploadUrl=https://play\\.example/image/[0-9a-f]{64} WebResources:GameCrashUrl=\"\\}$");
 
         using var plain = await host.LoginAsync("alice");
         using var explicitNull = await host.CreateClient(WebAPIHost.DefaultAddress).PostAsJsonAsync("/login", new { username = "alice", password = WebAPIHost.Password, device = (string?)null, label = "ignored" });
@@ -179,7 +179,7 @@ public class DeviceTokenTests
         Assert.MatchesRegex(TokenShape, exchange.DeviceToken);
         Assert.AreNotEqual(login.DeviceToken, exchange.DeviceToken);
         Assert.MatchesRegex(
-            new Regex("^AssetDelivery:IndirectServerAddress=http://assets.example Portrait:UploadUrl=https://play.example/image/[0-9a-f]{64}$"),
+            new Regex("^AssetDelivery:IndirectServerAddress=http://assets.example Portrait:UploadUrl=https://play.example/image/[0-9a-f]{64} WebResources:GameCrashUrl=$"),
             exchange.LaunchArguments);
 
         await using var dbContext = await host.CreateDbContextAsync();

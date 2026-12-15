@@ -27,7 +27,7 @@
          the server can't push a launcher to players. Must be https://github.com/{owner}/{repository}, and the
          repository must be public: the launcher has no token. The release workflow sets it to the repository it
          publishes from. -->
-    <UpdateRepositoryUrl Condition="'$(UpdateRepositoryUrl)' == ''">https://github.com/Lxzxrus/Free-Realms-Server</UpdateRepositoryUrl>
+    <UpdateRepositoryUrl Condition="'$(UpdateRepositoryUrl)' == ''">https://github.com/nathanielccampbell/Free-Realms-Server</UpdateRepositoryUrl>
 
     <!-- SHA-256 of the game client's FreeRealms.exe, as 64 hex digits (sha256sum FreeRealms.exe, or
          Get-FileHash FreeRealms.exe in PowerShell). The launcher refuses to start any other FreeRealms.exe and never

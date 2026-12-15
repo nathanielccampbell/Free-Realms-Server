@@ -3319,21 +3319,6 @@
     "TintGroupId": 1
   },
   {
-    "Id": 3067,
-    "CategoryId": 57,
-    "TintGroupId": 1
-  },
-  {
-    "Id": 3068,
-    "CategoryId": 57,
-    "TintGroupId": 1
-  },
-  {
-    "Id": 3069,
-    "CategoryId": 57,
-    "TintGroupId": 1
-  },
-  {
     "Id": 3077,
     "CategoryId": 57
   },
@@ -19612,28 +19597,9 @@
     "TintGroupId": 2
   },
   {
-    "Id": 17524,
-    "CategoryId": 200,
-    "TintGroupId": 3
-  },
-  {
-    "Id": 17525,
-    "CategoryId": 200
-  },
-  {
-    "Id": 17526,
-    "CategoryId": 200,
-    "TintGroupId": 3
-  },
-  {
     "Id": 17527,
     "CategoryId": 200,
     "TintGroupId": 1
-  },
-  {
-    "Id": 17528,
-    "CategoryId": 200,
-    "TintGroupId": 2
   },
   {
     "Id": 17529,
@@ -19657,11 +19623,6 @@
   {
     "Id": 17533,
     "CategoryId": 200
-  },
-  {
-    "Id": 17534,
-    "CategoryId": 200,
-    "TintGroupId": 1
   },
   {
     "Id": 17535,
@@ -19689,20 +19650,6 @@
     "TintGroupId": 3
   },
   {
-    "Id": 17540,
-    "CategoryId": 200
-  },
-  {
-    "Id": 17541,
-    "CategoryId": 200,
-    "TintGroupId": 2
-  },
-  {
-    "Id": 17542,
-    "CategoryId": 200,
-    "TintGroupId": 1
-  },
-  {
     "Id": 17543,
     "CategoryId": 200,
     "TintGroupId": 3
@@ -19713,48 +19660,13 @@
     "TintGroupId": 1
   },
   {
-    "Id": 17545,
-    "CategoryId": 200,
-    "TintGroupId": 2
-  },
-  {
-    "Id": 17546,
-    "CategoryId": 200,
-    "TintGroupId": 3
-  },
-  {
     "Id": 17547,
     "CategoryId": 200
-  },
-  {
-    "Id": 17548,
-    "CategoryId": 200,
-    "TintGroupId": 1
-  },
-  {
-    "Id": 17549,
-    "CategoryId": 200,
-    "TintGroupId": 2
-  },
-  {
-    "Id": 17550,
-    "CategoryId": 200,
-    "TintGroupId": 3
-  },
-  {
-    "Id": 17551,
-    "CategoryId": 200,
-    "TintGroupId": 1
   },
   {
     "Id": 17552,
     "CategoryId": 200,
     "TintGroupId": 2
-  },
-  {
-    "Id": 17553,
-    "CategoryId": 200,
-    "TintGroupId": 3
   },
   {
     "Id": 17554,
@@ -19806,15 +19718,6 @@
     "Id": 17564,
     "CategoryId": 200,
     "TintGroupId": 3
-  },
-  {
-    "Id": 17565,
-    "CategoryId": 200
-  },
-  {
-    "Id": 17566,
-    "CategoryId": 200,
-    "TintGroupId": 1
   },
   {
     "Id": 17572,

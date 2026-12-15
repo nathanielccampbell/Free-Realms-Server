@@ -9,6 +9,7 @@ using Microsoft.Extensions.Options;
 
 using Sanctuary.Core.Configuration;
 using Sanctuary.Core.Helpers;
+using Sanctuary.Core.Logging;
 using Sanctuary.Database;
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common;
@@ -158,7 +159,9 @@ public static class CharacterLoginRequestHandler
                 CharacterId = character.Id
             });
 
-            ProcessPendingLogins();
+            // Other players' held logins are let in here too: their lines are no one client's.
+            using (ClientLogScope.Leave())
+                ProcessPendingLogins();
 
             return true;
         }

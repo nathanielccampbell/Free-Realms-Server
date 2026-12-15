@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" ?>
+<!-- The Sign in dialog (HANDOFF section 5). Its title and frame come from Views/Main.axaml. -->
 <UserControl x:Class="Launcher.Views.Login"
              xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -7,92 +8,55 @@
              xmlns:v="using:Launcher.Views"
              xmlns:vm="using:Launcher.ViewModels"
              d:DesignHeight="350"
-             d:DesignWidth="500"
+             d:DesignWidth="356"
              x:DataType="vm:Login"
              mc:Ignorable="d">
 
-  <StackPanel>
+  <StackPanel Spacing="16">
 
-    <!-- Warning -->
-    <TextBlock HorizontalAlignment="Center"
-               Foreground="{StaticResource Color.Warning}"
+    <!-- Insecure or local-HTTP warning: always above the credential fields -->
+    <TextBlock Classes="lodge-warning"
                IsVisible="{Binding Warning, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-               MaxWidth="440"
-               Text="{Binding Warning, Mode=OneWay}"
-               TextAlignment="Center"
-               TextWrapping="Wrap" />
+               Text="{Binding Warning, Mode=OneWay}" />
 
-    <!-- Username -->
-    <StackPanel Margin="0,10,0,0" HorizontalAlignment="Center">
-
-      <TextBlock HorizontalAlignment="Center"
-                 FontFamily="{StaticResource FontDefault}"
-                 FontSize="14"
-                 Foreground="{StaticResource Color.Muted}"
-                 Text="{StaticResource Text.Login.Username}" />
-
-      <TextBox Margin="0,4,0,0"
-               Classes="field"
+    <StackPanel Spacing="6">
+      <TextBlock x:Name="UsernameLabel"
+                 Classes="lodge-field-label"
+                 Text="{StaticResource Text.Lodge.Username}" />
+      <TextBox AutomationProperties.LabeledBy="{Binding #UsernameLabel}"
+               Classes="lodge-field"
                v:AutoFocusBehaviour.IsEnabled="{Binding AutoFocusUsername}"
                Text="{Binding Username, Mode=TwoWay}" />
     </StackPanel>
 
-    <!-- Remember Username -->
-    <CheckBox HorizontalAlignment="Center"
-              Content="{StaticResource Text.Login.RememberUsername}"
-              FontFamily="{StaticResource FontDefault}"
-              FontSize="14"
-              IsChecked="{Binding RememberUsername}" />
-
-    <!-- Password -->
-    <StackPanel Margin="0,10,0,0" HorizontalAlignment="Center">
-
-      <TextBlock HorizontalAlignment="Center"
-                 FontFamily="{StaticResource FontDefault}"
-                 FontSize="14"
-                 Foreground="{StaticResource Color.Muted}"
-                 Text="{StaticResource Text.Login.Password}" />
-
-      <TextBox Margin="0,4,0,0"
-               Classes="field"
+    <StackPanel Spacing="6">
+      <TextBlock x:Name="PasswordLabel"
+                 Classes="lodge-field-label"
+                 Text="{StaticResource Text.Lodge.Password}" />
+      <TextBox AutomationProperties.LabeledBy="{Binding #PasswordLabel}"
+               Classes="lodge-field"
                v:AutoFocusBehaviour.IsEnabled="{Binding AutoFocusPassword}"
                PasswordChar="•"
                Text="{Binding Password, Mode=TwoWay}" />
     </StackPanel>
 
-    <!-- Buttons -->
+    <!-- Remembers the username only; the password is never stored -->
+    <CheckBox Classes="lodge-check"
+              Content="{StaticResource Text.Login.RememberUsername}"
+              IsChecked="{Binding RememberUsername}" />
+
+    <Button HorizontalAlignment="Stretch"
+            Classes="lodge-dialog-primary"
+            Command="{Binding ConfirmCommand}"
+            Content="{StaticResource Text.Lodge.SignIn}"
+            FontSize="17" />
+
     <StackPanel HorizontalAlignment="Center"
                 Orientation="Horizontal"
                 Spacing="5">
-
-      <Button Classes="flat primary"
-              Command="{Binding ConfirmCommand}"
-              Content="{StaticResource Text.Login}"
-              FontFamily="{StaticResource FontDefault}"
-              HotKey="Enter">
-      </Button>
-
-      <Button Classes="flat primary"
-              Command="{Binding CancelCommand}"
-              Content="{StaticResource Text.Cancel}"
-              FontFamily="{StaticResource FontDefault}">
-      </Button>
-    </StackPanel>
-
-    <StackPanel Margin="10"
-                Orientation="Vertical"
-                Spacing="10">
-
-      <!-- Divider -->
-      <Rectangle Width="300"
-                 Height="1"
-                 Fill="{StaticResource Color.FG2}" />
-
-      <Button HorizontalAlignment="Center"
-              Classes="flat primary"
-              Command="{Binding RegisterCommand}"
-              Content="{StaticResource Text.Register}"
-              FontFamily="{StaticResource FontDefault}">
+      <TextBlock Classes="lodge-dialog-note" Text="{StaticResource Text.Lodge.NoAccount}" />
+      <Button Classes="lodge-link" Command="{Binding RegisterCommand}">
+        <TextBlock Text="{StaticResource Text.Lodge.Register}" />
       </Button>
     </StackPanel>
   </StackPanel>

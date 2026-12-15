@@ -26,6 +26,41 @@
   <SolidColorBrush x:Key="Color.SunText">#FF1A1405</SolidColorBrush>
   <SolidColorBrush x:Key="Color.Warning">#FFF0C75E</SolidColorBrush>
 
+  <!--
+    "Lodge" layout tokens (launcher_redesign/HANDOFF.md section 2). New views use only these; the older keys above
+    stay for the popups and the Settings window until they are redesigned.
+  -->
+  <SolidColorBrush x:Key="Color.Bg.Base">#FF0E1A14</SolidColorBrush>
+  <SolidColorBrush x:Key="Color.Bg.Rail">#FF0A140F</SolidColorBrush>
+  <SolidColorBrush x:Key="Color.Bg.Raised">#FF15271E</SolidColorBrush>
+  <SolidColorBrush x:Key="Color.Bg.Dialog">#FF12221A</SolidColorBrush>
+  <SolidColorBrush x:Key="Color.Bg.Hover">#FF1A2E24</SolidColorBrush>
+  <SolidColorBrush x:Key="Color.Banner.Sky">#FF1A3125</SolidColorBrush>
+  <SolidColorBrush x:Key="Color.Banner.RidgeBack">#FF2A4A39</SolidColorBrush>
+  <SolidColorBrush x:Key="Color.Banner.RidgeMid">#FF1C3529</SolidColorBrush>
+  <SolidColorBrush x:Key="Color.Border.Subtle">#FF1F3529</SolidColorBrush>
+  <SolidColorBrush x:Key="Color.Border.Control">#FF263F32</SolidColorBrush>
+  <SolidColorBrush x:Key="Color.Border.Strong">#FF2E4A3B</SolidColorBrush>
+  <SolidColorBrush x:Key="Color.Border.Selected">#FF355543</SolidColorBrush>
+  <SolidColorBrush x:Key="Color.Border.Step">#FF3A5A48</SolidColorBrush>
+  <SolidColorBrush x:Key="Color.Text.Primary">#FFEDE6D3</SolidColorBrush>
+  <SolidColorBrush x:Key="Color.Text.Secondary">#FFCDD7C8</SolidColorBrush>
+  <SolidColorBrush x:Key="Color.Text.Muted">#FFA9B8AA</SolidColorBrush>
+  <SolidColorBrush x:Key="Color.Text.Label">#FF8FA393</SolidColorBrush>
+  <!-- Decorative "·" separators only, never body text (it fails contrast on purpose). -->
+  <SolidColorBrush x:Key="Color.Text.Faint">#FF5E7464</SolidColorBrush>
+  <SolidColorBrush x:Key="Color.Text.Placeholder">#FF6F8573</SolidColorBrush>
+  <SolidColorBrush x:Key="Color.Accent">#FFE8C15A</SolidColorBrush>
+  <SolidColorBrush x:Key="Color.Accent.Hover">#FFF2CF70</SolidColorBrush>
+  <SolidColorBrush x:Key="Color.Link.Hover">#FFF4D98C</SolidColorBrush>
+  <SolidColorBrush x:Key="Color.OnAccent">#FF261B05</SolidColorBrush>
+  <SolidColorBrush x:Key="Color.Status.Online">#FF7FCB8A</SolidColorBrush>
+  <SolidColorBrush x:Key="Color.Status.Warning">#FFF0A35E</SolidColorBrush>
+  <SolidColorBrush x:Key="Color.Disabled.Bg">#FF1F3328</SolidColorBrush>
+  <SolidColorBrush x:Key="Color.Disabled.Fg">#FF8FA393</SolidColorBrush>
+  <SolidColorBrush x:Key="Color.Progress.Track">#FF22382C</SolidColorBrush>
+  <SolidColorBrush x:Key="Color.Scrim">#BD050B08</SolidColorBrush>
+
   <!-- The forest drawn behind the window (Views/Main.axaml): farthest to nearest. -->
   <SolidColorBrush x:Key="Color.Forest.Sky">#FF12241A</SolidColorBrush>
   <SolidColorBrush x:Key="Color.Forest.Hills">#FF183324</SolidColorBrush>

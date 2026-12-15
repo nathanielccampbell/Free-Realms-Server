@@ -98,7 +98,7 @@ environment variables with `__` for `:` (for example `WebAPI__RateLimits__LoginP
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `LaunchArguments` | OSFR's asset server | Arguments handed to the client. **Must not** contain `Portrait:UploadUrl`; WebAPI refuses to start if it does. `AssetDelivery:IndirectServerAddress` is where the game streams assets from while playing; a public server should host its own copy (`tools/asset-mirror`) rather than trust a third party's |
+| `LaunchArguments` | OSFR's asset server | Arguments handed to the client. **Must not** contain `Portrait:UploadUrl` or `GameCrashUrl`; WebAPI refuses to start if it does. Login always ends the arguments with `WebResources:GameCrashUrl=` (empty, and it must be last), so a client that can't start opens no browser at SOE's dead knowledge base. `AssetDelivery:IndirectServerAddress` is where the game streams assets from while playing; a public server should host its own copy (`tools/asset-mirror`) rather than trust a third party's |
 | `PortraitUploadUrl` | `http://127.0.0.1:20040/image` | Public URL of the portrait endpoint, with no token. Empty turns portrait uploads off |
 | `PortraitUploadTokenLifetime` | `1.00:00:00` | How long a login's upload token works |
 | `PortraitMaxRequestBytes` | `1048576` | Largest upload request |
@@ -200,7 +200,8 @@ Base URL: `https://<server>` (one setting). Requests and responses are JSON.
 
 - Pass `launchArguments` to the client **unchanged**, as separate arguments (split on spaces), along with
   `SessionId=<sessionId>`. It carries this login's portrait upload URL; a launcher that builds its own
-  `Portrait:UploadUrl` breaks portraits.
+  `Portrait:UploadUrl` breaks portraits. Keep them **last**, in order, with nothing after them: they end with
+  `WebResources:GameCrashUrl=`, an empty value that the client reads as the next argument if one follows.
 - The session id works once, within 5 minutes, for the Login server. Get a new one for every launch: by logging
   in again, or from `/session` with a device token.
 - Never store the password. Never retry a `401` or `429` on a timer: retries count as failures.

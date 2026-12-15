@@ -85,3 +85,52 @@ WebAPI__LaunchArguments: "AssetDelivery:IndirectServerAddress=http://play.evergr
 
 Players pick it up at their next login. A test session on 2026-10-08 fetched 2,114 assets from it with the address's
 `:8080` port; every "not found" was an asset OSFR's server lacks too.
+
+## Icons the copy lacks
+
+OSFR's server never had about 4,000 of the manifest's 128 px icons and 2,500 of its 64 px ones (`MISSING.txt`), so
+their Coin Shop tiles and inventory slots stay blank: the client gets 404 three times and gives up. The copy has a
+smaller size of almost every one. [evergrove-asset-substitutes.py](evergrove-asset-substitutes.py) serves that
+instead.
+
+The client checks each download against the manifest's crc32 and drops a file that differs (`FreeRealms.exe`
+0x1098f80), so the manifest has to say so too. It can, because the client takes the manifest from here: at start it
+compares its `Assets_manifest.txt` with `manifest.crc` and downloads `manifest.txt.z` when they differ (0x109bd00,
+0x109bea0). The tool writes, and never touches the copy's own files:
+
+- `substitutes/manifest.txt.z` and `substitutes/manifest.crc`: the manifest with each substituted icon's `crc,size`
+  copied from the file it's served from. Every other byte is unchanged. It adds both to `SHA256SUMS`.
+- `ALIASES.txt`: `<url path><TAB><served file>`, for each substituted icon and for the two manifest files.
+- `SUBSTITUTES-REPORT.txt`: what was substituted, and what couldn't be.
+
+The server adds `ALIASES.txt`'s URLs at start and at `reload`. An alias only points a URL at a file the copy has; it
+never adds a file, and it never hides one, except the two manifest files.
+
+Rules: only `icon_*_128` and `icon_*_64`, only from the same icon's next smaller size (64, then 32), never larger.
+When a tinted icon and its `_mask` are both missing, both get a size both have where there is one. A missing mask
+whose icon is there is left alone (the client draws that icon untinted today). A missing icon whose mask is there is
+served smaller with its full-size mask: 819 of them, not yet seen in game. On the 2026-10 copy: 6,414 icons, about
+100 left missing.
+
+`ALIASES.txt` starts with the root `manifest.crc` it was made from. A mirror run that changes the manifest makes it
+stale, and the server then ignores it (and says so in its log) until the tool is run again. An unreadable
+`ALIASES.txt` is ignored the same way: the server always starts.
+
+Run it after every mirror run (which rewrites the root manifest), then reload:
+
+```bash
+sudo install -m 755 evergrove-asset-substitutes.py /usr/local/sbin/evergrove-asset-substitutes
+sudo systemd-run --unit=evergrove-asset-substitutes --wait --collect -p User=evg-assets -p Group=evg-assets \
+  -p ProtectSystem=strict -p ReadWritePaths=/srv/assets -p ProtectHome=yes -p PrivateTmp=yes -p NoNewPrivileges=yes \
+  /usr/bin/python3 -I /usr/local/sbin/evergrove-asset-substitutes /srv/assets
+sudo systemctl reload evergrove-asset-server
+```
+
+`--dry-run` prints the counts and writes nothing; `--only <file>` limits it to the names in a file (a canary).
+Reload when nobody is starting the game: a client that reads `manifest.crc` before the reload and `manifest.txt.z`
+after it finds them different, and gets no assets that session.
+
+**To undo:** `sudo rm /srv/assets/ALIASES.txt && sudo systemctl reload evergrove-asset-server`. Each client sees the
+original manifest's crc at its next start, downloads it again, and asks for the missing icons as before (404).
+
+Tests (standard library only): `python3 -I -m unittest discover -s tools/asset-mirror -p "test_*.py"`.

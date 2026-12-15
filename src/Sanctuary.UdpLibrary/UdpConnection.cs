@@ -1741,6 +1741,12 @@ public class UdpConnection : PriorityQueueMember
         UdpManager.SetPriority(this, UdpManager.CachedClock + nextSchedule + 5);
     }
 
+    /// <summary>
+    /// Reliable data waiting for this connection, sent but not yet acknowledged or not yet sent: what
+    /// <see cref="UdpParams.ReliableBacklogBytes"/> is measured against. For an application that paces a large send.
+    /// </summary>
+    public int PendingReliableBytes => TotalPendingBytes();
+
     private int TotalPendingBytes()
     {
         lock (_guard)

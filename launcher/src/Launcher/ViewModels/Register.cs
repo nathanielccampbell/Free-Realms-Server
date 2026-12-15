@@ -3,6 +3,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Threading.Tasks;
 
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 
 using Launcher.Helpers;
 
@@ -42,16 +43,36 @@ public partial class Register : Popup
     [ObservableProperty]
     private string statusMessage = string.Empty;
 
-    public Register(Server server)
+    // Opened from the Sign in dialog (after Play's checks), or from the sidebar.
+    private readonly bool _fromSignIn;
+
+    public override string Title => App.GetText("Text.Lodge.Register.Title");
+
+    public override string? Subtitle => App.GetText("Text.Lodge.Register.Subtitle", _server.Info.Name);
+
+    public Register(Server server, bool fromSignIn = false)
     {
         _server = server;
+        _fromSignIn = fromSignIn;
 
         AddSecureWarning();
+    }
 
-        View = new Views.Register
+    /// <summary>
+    /// "Already registered? Sign in". From the Sign in dialog it goes straight back there, since Play's checks already
+    /// ran. From the sidebar it signs in the only way the launcher can today: through Play.
+    /// </summary>
+    [RelayCommand]
+    private void SignIn()
+    {
+        if (_fromSignIn)
         {
-            DataContext = this
-        };
+            App.ShowPopup(new Login(_server));
+            return;
+        }
+
+        App.CancelPopup();
+        _server.SignInCommand.Execute(null);
     }
 
     public static ValidationResult? ValidateConfirmPassword(string confirmPassword, ValidationContext context)

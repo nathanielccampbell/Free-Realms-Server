@@ -111,6 +111,41 @@ public class ClientModsTests
     }
 
     [TestMethod]
+    public async Task LongerModdedVariant_PassesTheCheckAndTheSurvey()
+    {
+        // The real scripts patch inserts code, so the modded file is longer than the official one. The check used to
+        // reject it by length before looking at its hash, and re-downloaded it on every Play.
+        var root = Path.Combine(Path.GetTempPath(), "launcher-tests", Guid.NewGuid().ToString("N"));
+        var client = Path.Combine(root, "Client");
+        Directory.CreateDirectory(Path.Combine(client, "UI"));
+
+        try
+        {
+            var official = Encoding.ASCII.GetBytes("official scripts");
+            var modded = Encoding.ASCII.GetBytes("official scripts + Evergrove's edits");
+            var otherLonger = Encoding.ASCII.GetBytes("official scripts + someone else's edits");
+            static string Sha(byte[] data) => Convert.ToHexStringLower(SHA256.HashData(data));
+
+            var pins = new ClientPinSet([new ClientFilePin("UI/ScriptsBase.bin", official.Length, Sha(official))]);
+            var variants = new Dictionary<string, string> { ["UI/ScriptsBase.bin"] = Sha(modded) };
+            var verifier = new ClientVerifier(pins, client, Path.Combine(root, "cache"), (_, _) => throw new InvalidOperationException(), variants);
+            var path = Path.Combine(client, "UI", "ScriptsBase.bin");
+
+            File.WriteAllBytes(path, modded);
+            Assert.IsTrue((await verifier.CheckAsync()).IsClean);
+            Assert.IsTrue(verifier.Survey().LooksComplete);
+
+            // Only the accepted hash gets past the length: any other edit is still repaired.
+            File.WriteAllBytes(path, otherLonger);
+            Assert.AreEqual(1, (await verifier.CheckAsync()).Bad.Count);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [TestMethod]
     public void CodeFiles_CantHaveVariants()
     {
         Assert.ThrowsExactly<ArgumentException>(() => new ClientVerifier(

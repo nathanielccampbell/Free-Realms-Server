@@ -1,6 +1,6 @@
 # Contributing
 
-Bug reports and ideas are welcome as [issues](https://github.com/Lxzxrus/Free-Realms-Server/issues), and code as pull
+Bug reports and ideas are welcome as [issues](https://github.com/nathanielccampbell/Free-Realms-Server/issues), and code as pull
 requests to `main`.
 
 1. Fork the repository and create a branch for your change.
