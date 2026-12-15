@@ -100,17 +100,20 @@ public class DeviceTokenOptions
 
     /// <summary>
     /// How long a replaced token is remembered after it was replaced. Until then, sending it again revokes its whole
-    /// sign-in (two parties hold the chain); afterwards it is an unknown token, refused and nothing more. Longer
-    /// catches a copied token for longer; shorter keeps fewer rows.
+    /// sign-in (two parties hold the chain); afterwards it is an unknown token, refused and nothing more. The default
+    /// is <see cref="SavedIdleLifetime"/>'s: a player's own token is good for that long unused, so a copy that was
+    /// traded first is caught whenever the player comes back while theirs would still have worked. Shorter keeps
+    /// fewer rows and misses a player who was away longer than this; at most a year.
     /// </summary>
-    public TimeSpan ReplacedRetention { get; set; } = TimeSpan.FromDays(14);
+    public TimeSpan ReplacedRetention { get; set; } = TimeSpan.FromDays(30);
 
     /// <summary>
     /// The most tokens one sign-in holds: its current one and the replaced ones still remembered. A PC that has
     /// traded its token this often within <see cref="ReplacedRetention"/> is answered 429 at <c>/session</c> until
-    /// the oldest are forgotten; a password sign-in starts a new one at once. The default is about 28 Plays a day.
+    /// the oldest are forgotten; a password sign-in starts a new one at once. The default is 30 Plays a day for
+    /// the default <see cref="ReplacedRetention"/>.
     /// </summary>
-    public int MaxFamilyTokens { get; set; } = 400;
+    public int MaxFamilyTokens { get; set; } = 900;
 }
 
 /// <summary>

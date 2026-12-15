@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -25,6 +26,9 @@ namespace Sanctuary.WebAPI.Tests;
 [TestClass]
 public class DeviceTokenRevocationTests
 {
+    /// <summary>A retention shorter than a saved token's 30 idle days, so a family can outlive what it forgets.</summary>
+    private static Dictionary<string, string?> FourteenDays() => new() { ["WebAPI:DeviceTokens:ReplacedRetention"] = "14.00:00:00" };
+
     private static async Task AssertRefusedAsync(WebAPIHost host, string? deviceToken, string? because = null)
     {
         using var response = await host.SessionAsync(deviceToken);
@@ -60,7 +64,7 @@ public class DeviceTokenRevocationTests
     [TestMethod]
     public async Task WithinTheRetentionAnOldTokenStillRevokesItsSignIn()
     {
-        using var host = new WebAPIHost();
+        using var host = new WebAPIHost(FourteenDays());
         await host.StartAsync();
 
         var first = (await host.LoginWithDeviceAsync("alice")).DeviceToken!;
@@ -78,7 +82,7 @@ public class DeviceTokenRevocationTests
     [TestMethod]
     public async Task AfterTheRetentionAnOldTokenIsForgottenAndRevokesNothing()
     {
-        using var host = new WebAPIHost();
+        using var host = new WebAPIHost(FourteenDays());
         await host.StartAsync();
 
         var first = (await host.LoginWithDeviceAsync("alice")).DeviceToken!;
@@ -118,7 +122,7 @@ public class DeviceTokenRevocationTests
     [TestMethod]
     public async Task TheTokenARetryGaveUpOnIsForgottenToo()
     {
-        using var host = new WebAPIHost();
+        using var host = new WebAPIHost(FourteenDays());
         await host.StartAsync();
 
         // The answer to the first exchange is lost, so the launcher sends its old token once more: the replacement it
@@ -203,7 +207,10 @@ public class DeviceTokenRevocationTests
     [TestMethod]
     public async Task ASignInThatHoldsTheMostTokensWaitsAndKeepsItsToken()
     {
-        using var host = new WebAPIHost(new() { ["WebAPI:DeviceTokens:MaxFamilyTokens"] = "3" });
+        var settings = FourteenDays();
+        settings["WebAPI:DeviceTokens:MaxFamilyTokens"] = "3";
+
+        using var host = new WebAPIHost(settings);
         await host.StartAsync();
 
         var token = (await host.LoginWithDeviceAsync("alice")).DeviceToken!;
@@ -216,7 +223,7 @@ public class DeviceTokenRevocationTests
         using (var waiting = await host.SessionAsync(token))
         {
             Assert.AreEqual((HttpStatusCode)429, waiting.StatusCode);
-            Assert.AreEqual(TimeSpan.FromHours(1), waiting.Headers.RetryAfter?.Delta);
+            Assert.AreEqual(TimeSpan.FromDays(14), waiting.Headers.RetryAfter?.Delta, "when the oldest replaced token is forgotten");
             Assert.AreEqual(string.Empty, await waiting.Content.ReadAsStringAsync());
         }
 
@@ -225,10 +232,9 @@ public class DeviceTokenRevocationTests
         // Another PC of the same account is its own sign-in, and a password sign-in always works.
         await host.ExchangeAsync((await host.LoginWithDeviceAsync("alice")).DeviceToken!);
 
-        // Once the oldest are forgotten there is room again, and the token that waited still works.
+        // Once the oldest are forgotten there is room again, and the token that waited still works. The purge need
+        // not have run: what is past the retention no longer counts.
         host.Time.Advance(TimeSpan.FromDays(15));
-
-        await host.PurgeAsync();
 
         await host.ExchangeAsync(token);
     }
@@ -353,19 +359,101 @@ public class DeviceTokenRevocationTests
         Assert.IsFalse(await dbContext.DeviceTokens.AnyAsync(x => x.RevokedAt == null), "every token of the account is revoked");
     }
 
+    [TestMethod]
+    public async Task SigningOutOthersAndTheBanRuleWorkWithDeviceTokensTurnedOff()
+    {
+        // One database, two hosts: device tokens on, then off.
+        using var on = new WebAPIHost();
+        await on.StartAsync();
+
+        var alice = (await on.LoginWithDeviceAsync("alice")).DeviceToken!;
+        var bob = (await on.LoginWithDeviceAsync("bob")).DeviceToken!;
+
+        using var offHost = on.WithWebHostBuilder(builder => builder.UseSetting("WebAPI:DeviceTokens:Enabled", "false"));
+        using var off = offHost.CreateClient();
+
+        using (var response = await off.PostAsJsonAsync("/login", new { username = "alice", password = WebAPIHost.Password, device = "saved", signOutOthers = true }))
+        {
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+            Assert.IsNull((await response.Content.ReadFromJsonAsync<DeviceLoginBody>())!.DeviceToken, "off: no token is handed out");
+        }
+
+        await SetBanAsync(on, "bob", DateTimeOffset.UtcNow.AddDays(1));
+
+        using (var banned = await off.PostAsJsonAsync("/login", new { username = "bob", password = WebAPIHost.Password }))
+            Assert.AreEqual(HttpStatusCode.Forbidden, banned.StatusCode);
+
+        await SetBanAsync(on, "bob", null);
+
+        // Turned on again, neither sign-in has come back.
+        await AssertRefusedAsync(on, alice);
+        await AssertRefusedAsync(on, bob);
+    }
+
+    [TestMethod]
+    public async Task ATokenFromBeforeABanThatRanOutUnseenIsRefusedAndTheAccountSignedOut()
+    {
+        using var host = new WebAPIHost();
+        await host.StartAsync();
+
+        var pc = (await host.LoginWithDeviceAsync("alice")).DeviceToken!;
+        var otherPc = (await host.LoginWithDeviceAsync("alice")).DeviceToken!;
+
+        // A ban set straight in the database that ended before anyone tried a token or the password: the game servers
+        // have not cleared it yet. (The ban check reads the real clock, and tokens are stamped by the host's, which
+        // is put back here so that they are from before the ban's end.)
+        await using (var dbContext = await host.CreateDbContextAsync())
+        {
+            await dbContext.DeviceTokens.ExecuteUpdateAsync(x => x.SetProperty(t => t.Created, DateTime.UtcNow.AddHours(-2)));
+        }
+
+        await SetBanAsync(host, "alice", DateTimeOffset.UtcNow.AddHours(-1));
+
+        await AssertRefusedAsync(host, pc, "issued before the ban ended");
+        await AssertRefusedAsync(host, otherPc, "and the whole account is signed out");
+
+        // The password works, and a token made after the ban is not affected by the stale ban time.
+        var fresh = (await host.LoginWithDeviceAsync("alice")).DeviceToken!;
+
+        await host.ExchangeAsync(fresh);
+    }
+
+    [TestMethod]
+    public async Task ABannedAccountCannotSignOutOthersButIsSignedOutAnyway()
+    {
+        using var host = new WebAPIHost();
+        await host.StartAsync();
+
+        var pc = (await host.LoginWithDeviceAsync("alice")).DeviceToken!;
+
+        await SetBanAsync(host, "alice", DateTimeOffset.UtcNow.AddDays(1));
+
+        using (var response = await LoginAsync(host, new { username = "alice", password = WebAPIHost.Password, device = "saved", signOutOthers = true }))
+        {
+            Assert.AreEqual(HttpStatusCode.Forbidden, response.StatusCode);
+            Assert.AreEqual(string.Empty, await response.Content.ReadAsStringAsync());
+        }
+
+        await SetBanAsync(host, "alice", null);
+
+        await AssertRefusedAsync(host, pc);
+    }
+
     // ---- settings ----
 
     [TestMethod]
     public void DeviceTokensAreOffUntilTheyAreTurnedOn()
     {
         Assert.IsFalse(new DeviceTokenOptions().Enabled);
-        Assert.AreEqual(TimeSpan.FromDays(14), new DeviceTokenOptions().ReplacedRetention);
-        Assert.AreEqual(400, new DeviceTokenOptions().MaxFamilyTokens);
+        Assert.AreEqual(new DeviceTokenOptions().SavedIdleLifetime, new DeviceTokenOptions().ReplacedRetention,
+            "a copy traded first is caught for as long as the player's own token would have worked");
+        Assert.AreEqual(900, new DeviceTokenOptions().MaxFamilyTokens);
     }
 
     [TestMethod]
     [DataRow("WebAPI:DeviceTokens:ReplacedRetention", "00:00:00")]
     [DataRow("WebAPI:DeviceTokens:ReplacedRetention", "00:00:30")]
+    [DataRow("WebAPI:DeviceTokens:ReplacedRetention", "366.00:00:00")]
     [DataRow("WebAPI:DeviceTokens:MaxFamilyTokens", "1")]
     public void SettingsThatWouldBreakRememberingReplacedTokensRefuseToStart(string setting, string value)
     {

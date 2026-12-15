@@ -15,6 +15,7 @@ VPS, and what the launcher (task 12) must expect.
 | `POST /register` | Requests per client address | 5 an hour | `429` + `Retry-After` |
 | `POST /login`, `/register` | Body size | 4 KiB; username ≤ 50, password ≤ 100 characters | `413` or `400` |
 | `POST /session` | Requests per client address | 10 a minute | `429` + `Retry-After` |
+| `POST /session` | Exchanges by one sign-in (family) within `ReplacedRetention` | 900 in 30 days | `429` + `Retry-After`; the token is kept |
 | `POST /session` | A device token that is current, unexpired and not revoked | — | `401`, with no reason given |
 | `POST /session` | The token's account isn't banned | — | `403` |
 | `POST /logout` | Requests per client address | 10 a minute | `429` + `Retry-After` |
@@ -67,21 +68,28 @@ can cancel. The design and the reasons are in `project-notes/launcher-saved-logi
   player's next Play, which cancels the family. Set `RetryWindow` to `00:00:00` to refuse every reuse.
 - **Lifetimes.** A `"memory"` family ends 12 hours after the password was typed. A `"saved"` token is refused
   after 30 days without use, and its family ends 90 days after the password was typed however often it's used.
-- **Bans.** A ban signs the account out of every PC: `!mod ban` revokes every token the account has, and so does
-  `/login` or `/session` when it meets a banned account (which covers a ban set straight in the database). Both
-  answer `403`. When the ban ends, no saved sign-in comes back by itself: the player types the password.
+- **Bans.** A ban signs the account out of every PC, so that no saved sign-in comes back by itself when the ban
+  ends: the player types the password. `!mod ban` revokes every token the account has (if that fails, the staff
+  member is told and the audit line says so). `/login` and `/session` do the same when they meet a banned account,
+  and answer `403`. And `/session` refuses a token issued before a ban's end for as long as that end date is still
+  on the account, which catches a ban set straight in the database that ran out before anyone tried. That last
+  rule stops at the next game login, which clears an expired ban: after banning in the database, run the sign-out
+  SQL below as well.
 - **Signing out the other PCs.** `/login` with the right password and `"signOutOthers": true` revokes every token
   the account has before it makes this login's own. That is how a player cancels a sign-in on a PC they no longer
-  have. Without it, a password sign-in leaves the other PCs signed in.
+  have. Without it, a password sign-in leaves the other PCs signed in. It ends sign-ins, not a game that is
+  already running.
 - **Lockouts.** A refused token never counts as a failed login, so a stale launcher can't lock its player out.
-- **Replaced tokens are remembered for `ReplacedRetention`** (14 days) after they were replaced, so that an old
-  stolen copy still cancels the family when it's used in that time. After that the token is forgotten: it is an
-  unknown token, refused with `401`, and cancels nothing. A longer time catches a copy for longer and keeps more
-  rows.
-- **One family holds at most `MaxFamilyTokens`** (400): its current token and the replaced ones still remembered.
-  A PC that has traded its token that often within `ReplacedRetention` (about 28 Plays a day) gets `429` from
-  `/session` with its token untouched, until the oldest are forgotten. A password sign-in starts a new family at
-  once.
+- **Replaced tokens are remembered for at least `ReplacedRetention`** (30 days) after they were replaced, so that
+  a copy still cancels the family when either holder uses an old token in that time. After that the next purge
+  forgets the token: it is an unknown token, refused with `401`, and cancels nothing. The default is the idle
+  lifetime of a saved token, so a player whose token was copied and traded first finds out whenever they come back
+  while their own token would still have worked. A player away longer than that types the password anyway, and
+  can sign out the other PCs with it. A shorter time keeps fewer rows and misses a player who was away longer.
+- **One family holds at most `MaxFamilyTokens`** (900): its current token and the replaced ones still remembered.
+  A PC that has traded its token that often within `ReplacedRetention` (30 Plays a day) gets `429` from
+  `/session` with its token untouched; `Retry-After` says when the oldest is forgotten, which can be days. A
+  password sign-in starts a new family at once.
 - **Purge.** One minute after start, and then every hour, WebAPI deletes tokens that are no longer needed: revoked
   ones, families past their last day, current tokens that went unused too long, and replaced tokens past
   `ReplacedRetention`. It deletes 500 at a time by primary key, so sign-ins never wait for it.
@@ -130,8 +138,8 @@ environment variables with `__` for `:` (for example `WebAPI__RateLimits__LoginP
 | `DeviceTokens:SavedAbsoluteLifetime` | `90.00:00:00` | A `"saved"` family ends this long after the password was typed. Changing a lifetime affects tokens issued from then on |
 | `DeviceTokens:MaxPerAccount` | 10 | Signed-in PCs per account. One more signs out the one unused longest |
 | `DeviceTokens:RetryWindow` | `00:01:00` | How long a replaced token may be retried once. `00:00:00` turns the retry off |
-| `DeviceTokens:ReplacedRetention` | `14.00:00:00` | How long a replaced token is remembered, and still cancels its family when reused. Not shorter than `RetryWindow` |
-| `DeviceTokens:MaxFamilyTokens` | 400 | Tokens one family holds at once; at the limit `/session` answers `429` until the oldest are forgotten |
+| `DeviceTokens:ReplacedRetention` | `30.00:00:00` | How long a replaced token is remembered, and still cancels its family when reused. Not shorter than `RetryWindow`, at most 365 days |
+| `DeviceTokens:MaxFamilyTokens` | 900 | Tokens one family holds at once; at the limit `/session` answers `429` until the oldest are forgotten |
 | `LoginLockout:FailuresPerAddress` | 5 | Failures before one address is locked out of one account |
 | `LoginLockout:BaseLockout` / `MaxLockout` | `00:01:00` / `00:15:00` | First lockout, and the cap it doubles up to |
 | `LoginLockout:ForgetFailuresAfter` | `01:00:00` | An address's failure count resets after this long without a failure |
@@ -237,9 +245,8 @@ the account out of every other PC first (offer it as "Sign out my other PCs")
 | 200 | `{"sessionId": "...", "launchArguments": "...", "deviceToken": "...", "username": "..."}` | Keep the **new** token in place of the one it sent, then launch the game |
 | 401 | The token is unknown, expired, signed out or was reused. Deliberately not saying which | Forget the token and ask for the password |
 | 403 | Account banned. The account is signed out on every PC | "This account is banned". Forget the token |
-| 429 | Rate-limited, or this PC has traded its token too often lately (`MaxFamilyTokens`). `Retry-After` in seconds. The token wasn't replaced | Keep the token. Offer the password: a password sign-in works at once |
 | 404 | Device tokens are turned off on this server | Forget the token and ask for the password |
-| 429 | Rate-limited. `Retry-After` in seconds | "Try again in N seconds". Don't retry automatically |
+| 429 | Rate-limited (`Retry-After` under a minute), or this PC has traded its token too often lately (`MaxFamilyTokens`; `Retry-After` can be days). The token wasn't replaced | Keep the token and don't retry automatically. A short wait: "Try again in N seconds". A long one: ask for the password, which works at once |
 | 5xx, no answer | Server down, or the answer got lost | "Can't reach the server". The player may press Play again: the old token is accepted once more within 60 seconds |
 
 `POST /logout` with `{"deviceToken": "...", "everywhere": false}`: sign out

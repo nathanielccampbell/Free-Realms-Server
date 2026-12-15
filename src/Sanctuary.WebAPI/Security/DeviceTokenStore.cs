@@ -38,7 +38,9 @@ public sealed record DeviceTokenExchange(DeviceTokenExchangeStatus Status)
 {
     public static readonly DeviceTokenExchange Refused = new(DeviceTokenExchangeStatus.Refused);
     public static readonly DeviceTokenExchange Banned = new(DeviceTokenExchangeStatus.Banned);
-    public static readonly DeviceTokenExchange TooMany = new(DeviceTokenExchangeStatus.TooMany);
+
+    /// <summary>For <see cref="DeviceTokenExchangeStatus.TooMany"/>: how long until the family has room again.</summary>
+    public TimeSpan RetryAfter { get; init; }
 
     public ulong UserId { get; init; }
     public string Username { get; init; } = string.Empty;
@@ -59,8 +61,9 @@ public sealed record DeviceTokenExchange(DeviceTokenExchangeStatus Status)
 /// <item>A token that comes back after it was replaced means two parties hold the chain, so the whole family is
 /// revoked. The one exception is a single retry shortly after the exchange, for a launcher whose answer got
 /// lost, and only while the replacement has never been used.</item>
-/// <item>A replaced token is remembered for <see cref="DeviceTokenOptions.ReplacedRetention"/> after it was replaced,
-/// then forgotten (<see cref="PurgeAsync"/>): from then on it is an unknown token, refused without revoking anything.
+/// <item>A replaced token is remembered for at least <see cref="DeviceTokenOptions.ReplacedRetention"/> after it was
+/// replaced, then forgotten at the next purge (<see cref="PurgeAsync"/>): from then on it is an unknown token, refused
+/// without revoking anything.
 /// One sign-in holds at most <see cref="DeviceTokenOptions.MaxFamilyTokens"/> tokens, so the table is bounded by
 /// what the request limits let through in that time.</item>
 /// </list>
@@ -258,14 +261,43 @@ public sealed class DeviceTokenStore
             return DeviceTokenExchange.Banned;
         }
 
-        // One sign-in holds at most so many tokens: its current one and the replaced ones still remembered. A PC that
-        // has traded its token that often within ReplacedRetention waits, with its token untouched.
-        if (await dbContext.DeviceTokens.CountAsync(x => x.FamilyId == current.FamilyId, cancellationToken) >= options.MaxFamilyTokens)
+        // A token from before a ban ended doesn't outlive the ban. Staff sign the account out when they set one; this
+        // catches a ban that was set some other way and ran out before anyone tried a token (the game servers clear
+        // an expired ban at the next game login, so this is the last moment it can be seen).
+        if (user.LockedUntil is { } bannedUntil && current.Created <= bannedUntil.UtcDateTime)
         {
-            _logger.LogWarning("Device token not exchanged, its sign-in holds the most tokens it may ({Max}). ( Family: {FamilyId}, User: {UserId}, Address: {Address} )",
-                options.MaxFamilyTokens, current.FamilyId, current.UserId, address);
+            await DeviceTokenRevocation.RevokeAllAsync(dbContext, user.Id, now, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
 
-            return DeviceTokenExchange.TooMany;
+            _logger.LogWarning("Device token refused, it is from before a ban that has ended; the account is signed out on every PC. ( Family: {FamilyId}, User: {UserId} )",
+                current.FamilyId, current.UserId);
+
+            return DeviceTokenExchange.Refused;
+        }
+
+        // One sign-in holds at most so many tokens: its current one and the replaced ones still remembered. A PC that
+        // has traded its token that often within ReplacedRetention waits, with its token untouched. Rows the purge
+        // hasn't reached yet don't count, so this never depends on the purge having run.
+        var replacedBefore = ReplacedBefore(now, options);
+        var familyId = current.FamilyId;
+
+        var remembered = await dbContext.DeviceTokens
+            .AsNoTracking()
+            .Where(x => x.FamilyId == familyId && x.ReplacedById != null && (x.LastUsed != null ? x.LastUsed > replacedBefore : x.Created > replacedBefore))
+            .Select(x => new { x.LastUsed, x.Created })
+            .Take(options.MaxFamilyTokens)
+            .ToListAsync(cancellationToken);
+
+        if (remembered.Count + 1 >= options.MaxFamilyTokens)
+        {
+            // Room again when the oldest of them is forgotten.
+            var oldest = remembered.Min(x => x.LastUsed ?? x.Created);
+            var retryAfter = oldest + options.ReplacedRetention - now;
+
+            _logger.LogWarning("Device token not exchanged, its sign-in holds the most tokens it may ({Max}); room again in {RetryAfter}. ( Family: {FamilyId}, User: {UserId}, Address: {Address} )",
+                options.MaxFamilyTokens, retryAfter, current.FamilyId, current.UserId, address);
+
+            return new DeviceTokenExchange(DeviceTokenExchangeStatus.TooMany) { RetryAfter = retryAfter > TimeSpan.Zero ? retryAfter : TimeSpan.FromSeconds(1) };
         }
 
         var token = NewToken(out var newHash);
@@ -344,11 +376,6 @@ public sealed class DeviceTokenStore
     }
 
     /// <summary>
-    /// Signs out. Any token of a family revokes that family, which is no more than presenting an old token to
-    /// <c>/session</c> does. <paramref name="everywhere"/> revokes every family of the account, and only a token
-    /// that still works may ask for that.
-    /// </summary>
-    /// <summary>
     /// Signs an account out of every PC. For a password sign-in that asks for it, and for a banned account, whose
     /// saved sign-ins must not work again by themselves when the ban ends.
     /// </summary>
@@ -362,6 +389,11 @@ public sealed class DeviceTokenStore
         return revoked;
     }
 
+    /// <summary>
+    /// Signs out. Any token of a family revokes that family, which is no more than presenting an old token to
+    /// <c>/session</c> does. <paramref name="everywhere"/> revokes every family of the account, and only a token
+    /// that still works may ask for that.
+    /// </summary>
     public async Task RevokeAsync(string? token, bool everywhere, string address, CancellationToken cancellationToken)
     {
         if (!TryHash(token, out var hash))
@@ -418,7 +450,7 @@ public sealed class DeviceTokenStore
     public async Task<int> PurgeAsync(DeviceTokenOptions options, CancellationToken cancellationToken)
     {
         var now = UtcNow();
-        var replacedBefore = now - options.ReplacedRetention;
+        var replacedBefore = ReplacedBefore(now, options);
         var deleted = 0;
 
         await using var dbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
@@ -463,6 +495,10 @@ public sealed class DeviceTokenStore
 
     /// <summary>Token times are UTC <see cref="DateTime"/>s (see <see cref="DbDeviceToken"/>).</summary>
     private DateTime UtcNow() => _timeProvider.GetUtcNow().UtcDateTime;
+
+    /// <summary>A token replaced at or before this time is no longer remembered.</summary>
+    private static DateTime ReplacedBefore(DateTime now, DeviceTokenOptions options) =>
+        options.ReplacedRetention < now - DateTime.MinValue ? now - options.ReplacedRetention : DateTime.MinValue;
 
     private static DateTime IdleExpiry(DeviceTokenKind kind, DateTime now, DateTime absoluteExpires, DeviceTokenOptions options)
     {

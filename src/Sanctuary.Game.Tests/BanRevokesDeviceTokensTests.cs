@@ -53,7 +53,12 @@ public class BanRevokesDeviceTokensTests
     {
         var source = ReadModCommand();
 
-        StringAssert.Contains(source, "catch (Exception)\n        {\n            // Said to the staff member and written to the audit log by the caller.\n            return false;");
-        StringAssert.Contains(source, "saved sign-ins NOT revoked");
+        // The sign-out is inside its own try, and what it returns is said, not thrown.
+        var helper = source.IndexOf("private static string? TryRevokeDeviceTokens(", StringComparison.Ordinal);
+
+        Assert.IsTrue(helper > 0);
+        StringAssert.Contains(source[helper..], "catch (Exception exception)");
+        StringAssert.Contains(source, "saved sign-ins NOT revoked ({signOutError})");
+        StringAssert.Contains(source, "if (signOutError is not null)\n            ChatHelper.SendSystemMessage(invoker,");
     }
 }

@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -165,6 +166,21 @@ public static class AuthEndpoints
 
         if (deviceToken is not null)
         {
+            // A ban set while this login was being answered signed the account out before this token existed. Read
+            // again, so the token just made doesn't slip past it.
+            var lockedUntil = await dbContext.Users
+                .AsNoTracking()
+                .Where(x => x.Id == dbUser.Id)
+                .Select(x => x.LockedUntil)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (lockedUntil > DateTimeOffset.UtcNow)
+            {
+                await deviceTokens.RevokeAllAsync(dbContext, dbUser.Id, "the account was banned during a sign-in", cancellationToken);
+
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+            }
+
             await deviceTokens.EnforceCapAsync(dbContext, dbUser.Id, options.DeviceTokens, cancellationToken);
 
             // Only on an answer that carries a token, so a login with no "device" is answered as it always was.

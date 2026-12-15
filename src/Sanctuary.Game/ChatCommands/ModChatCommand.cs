@@ -159,15 +159,15 @@ public class ModChatCommand : IChatCommand
             .ExecuteUpdate(user => user
                 .SetProperty(u => u.LockedUntil, lockedUntil));
 
-        var signedOut = TryRevokeDeviceTokens(dbContext, targetUserId);
+        var signOutError = TryRevokeDeviceTokens(dbContext, targetUserId);
 
         if (_zoneManager.TryGetPlayer(targetName, out var targetPlayer))
             targetPlayer.Disconnect();
 
         LogAction(invoker, "Ban", targetName, (banUntilTime is null ? "Permanent" : $"Until: {banUntilTime:u}")
-            + (signedOut ? string.Empty : ", saved sign-ins NOT revoked"));
+            + (signOutError is null ? string.Empty : $", saved sign-ins NOT revoked ({signOutError})"));
 
-        if (!signedOut)
+        if (signOutError is not null)
             ChatHelper.SendSystemMessage(invoker, "The ban is set, but signing them out of their saved PCs failed. Tell an admin.");
 
         ChatHelper.SendSystemMessage(invoker, banUntilTime is null
@@ -178,21 +178,28 @@ public class ModChatCommand : IChatCommand
 
     /// <summary>
     /// A banned account is signed out of every PC, so that a saved sign-in (a device token) doesn't work again by itself
-    /// when the ban ends or is lifted: the player types the password again. The ban stands whatever happens here; false
-    /// if the sign-out failed.
+    /// when the ban ends or is lifted: the player types the password again. The ban stands whatever happens here. Null,
+    /// or the kind of error the sign-out failed with (tried twice: it can lose a deadlock to a sign-in in flight).
     /// </summary>
-    private static bool TryRevokeDeviceTokens(DatabaseContext dbContext, ulong userId)
+    private static string? TryRevokeDeviceTokens(DatabaseContext dbContext, ulong userId)
     {
-        try
+        string? error = null;
+
+        for (var attempt = 0; attempt < 2; attempt++)
         {
-            DeviceTokenRevocation.RevokeAll(dbContext, userId, DateTime.UtcNow);
-            return true;
+            try
+            {
+                DeviceTokenRevocation.RevokeAll(dbContext, userId, DateTime.UtcNow);
+                return null;
+            }
+            catch (Exception exception)
+            {
+                // Said to the staff member and written to the audit log by the caller.
+                error = exception.GetType().Name;
+            }
         }
-        catch (Exception)
-        {
-            // Said to the staff member and written to the audit log by the caller.
-            return false;
-        }
+
+        return error;
     }
 
     private bool Unban(Player invoker, string[] args)
