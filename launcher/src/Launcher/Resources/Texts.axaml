@@ -83,6 +83,8 @@
   <x:String x:Key="Text.Lodge.Remove.Body" xml:space="preserve">It leaves your server list, and its folder on this PC is deleted, with the game files and settings in it ({0} MB). This can't be undone.</x:String>
   <x:String x:Key="Text.Lodge.Remove.OwnFolder" xml:space="preserve">Your own game folder isn't touched: {0}</x:String>
   <x:String x:Key="Text.Lodge.Remove.Button" xml:space="preserve">Remove and delete {0} MB</x:String>
+  <x:String x:Key="Text.Lodge.NoResources.Title" xml:space="preserve">Not enough resources! Close other apps!</x:String>
+  <x:String x:Key="Text.Lodge.NoResources.Body" xml:space="preserve">The game couldn't start its graphics. Close other games and apps that use your graphics card, then press Play again.</x:String>
   <!-- Settings: the controls that lived on the old empty home screen -->
   <x:String x:Key="Text.Settings.About.Version" xml:space="preserve">Launcher version {0}</x:String>
   <x:String x:Key="Text.Settings.About.CheckUpdates" xml:space="preserve">Check for updates</x:String>
