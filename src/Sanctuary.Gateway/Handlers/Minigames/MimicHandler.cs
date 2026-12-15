@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Sanctuary.Core.Logging;
 using Sanctuary.Database;
 using Sanctuary.Game;
 using Sanctuary.Game.Minigames;
@@ -95,12 +96,12 @@ public static class MimicHandler
 
         if (result == MimicResult.Refused)
         {
-            _logger.LogWarning("Minigame: {player} reported a win of {recipe} with {score} points that was refused: {reason}.",
+            _logger.LogWarning(ClientLogLimitingLogger.Record, "Minigame: {player} reported a win of {recipe} with {score} points that was refused: {reason}.",
                 player.Guid, game.Recipe.Name, game.Score, game.RefusedBecause);
             return;
         }
 
-        _logger.LogInformation("Minigame: {player} {result} {recipe} with {score} points ({seconds} s by the client's clock).",
+        _logger.LogInformation(ClientLogLimitingLogger.Record, "Minigame: {player} {result} {recipe} with {score} points ({seconds} s by the client's clock).",
             player.Guid, result, game.Recipe.Name, game.Score, game.ReportedSeconds);
     }
 }

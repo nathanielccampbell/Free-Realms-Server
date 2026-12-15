@@ -258,13 +258,13 @@ public static class FlashMinigameHandler
         {
             session.LoggedResult = game.Result;
 
-            _logger.LogInformation("Minigame: {player} {result} {game} on level {level} with {score} points.",
+            _logger.LogInformation(ClientLogLimitingLogger.Record, "Minigame: {player} {result} {game} on level {level} with {score} points.",
                 player.Guid, game.Result, game.Name, game.Level?.Number, game.TotalScore);
         }
 
         if (settled.Payout == MatchThreePayout.TooFast)
         {
-            _logger.LogWarning("Minigame: {player} won {game} in {seconds:0.0} s, under the {minimum} s its levels take to play; " +
+            _logger.LogWarning(ClientLogLimitingLogger.Record, "Minigame: {player} won {game} in {seconds:0.0} s, under the {minimum} s its levels take to play; " +
                 "nothing paid.", player.Guid, game.Name, game.SecondsToWin, game.MinSecondsToWin);
             return;
         }

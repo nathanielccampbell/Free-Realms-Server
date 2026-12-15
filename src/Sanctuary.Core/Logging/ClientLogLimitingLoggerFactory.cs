@@ -48,8 +48,9 @@ public sealed class ClientLogLimitingLoggerFactory : ILoggerFactory
 public sealed class ClientLogLimitingLogger : ILogger
 {
     /// <summary>
-    /// The event id of a line that is a record, not a diagnostic: coins or stars paid. A player must not be able to use
-    /// up his own allowance with junk and have his payouts reduced to a count. Only for lines the game itself paces.
+    /// The event id of a line that is a record, not a diagnostic: coins or stars paid, and a game's result or a win the
+    /// server refused. A player must not be able to use up his own allowance with junk and have those reduced to a count.
+    /// Only for lines the game itself paces (once a game, once a day), never for one a client can repeat at will.
     /// </summary>
     public static readonly EventId Record = new(9100, "Record");
 

@@ -328,6 +328,10 @@ public class ClientLogLimitTests
     [TestMethod]
     [DataRow("Sanctuary.Gateway/Handlers/Minigames/FlashMinigameHandler.cs", "ClientLogLimitingLogger.Record, \"Minigame: {player} won {game}")]
     [DataRow("Sanctuary.Gateway/Handlers/Minigames/DailyWheelHandler.cs", "ClientLogLimitingLogger.Record, \"Player {player} spun the daily wheel")]
+    [DataRow("Sanctuary.Gateway/Handlers/Minigames/FlashMinigameHandler.cs", "ClientLogLimitingLogger.Record, \"Minigame: {player} {result} {game} on level")]
+    [DataRow("Sanctuary.Gateway/Handlers/Minigames/FlashMinigameHandler.cs", "ClientLogLimitingLogger.Record, \"Minigame: {player} won {game} in {seconds:0.0} s, under")]
+    [DataRow("Sanctuary.Gateway/Handlers/Minigames/MimicHandler.cs", "ClientLogLimitingLogger.Record, \"Minigame: {player} {result} {recipe} with {score}")]
+    [DataRow("Sanctuary.Gateway/Handlers/Minigames/MimicHandler.cs", "ClientLogLimitingLogger.Record, \"Minigame: {player} reported a win of {recipe}")]
     public void PayoutLinesAreRecords(string file, string line)
     {
         StringAssert.Contains(File.ReadAllText(Path.Combine(FindSource(), file)), line);
