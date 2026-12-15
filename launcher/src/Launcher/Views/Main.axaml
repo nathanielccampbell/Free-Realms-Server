@@ -321,6 +321,9 @@
                       <DataTemplate DataType="vm:DeleteServer">
                         <v:DeleteServer />
                       </DataTemplate>
+                      <DataTemplate DataType="vm:NotEnoughResources">
+                        <v:NotEnoughResources />
+                      </DataTemplate>
                     </ContentControl.DataTemplates>
                   </ContentControl>
 

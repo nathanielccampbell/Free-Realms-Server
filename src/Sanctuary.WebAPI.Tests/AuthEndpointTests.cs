@@ -12,6 +12,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using Sanctuary.Database;
+using Sanctuary.WebAPI.Endpoints;
+using Sanctuary.WebAPI.Options;
 
 namespace Sanctuary.WebAPI.Tests;
 
@@ -42,7 +44,7 @@ public class AuthEndpointTests
         Assert.IsNotNull(body);
         Assert.IsFalse(string.IsNullOrEmpty(body.SessionId));
         Assert.MatchesRegex(
-            new Regex("^AssetDelivery:IndirectServerAddress=http://assets.example Portrait:UploadUrl=https://play.example/image/[0-9a-f]{64}$"),
+            new Regex("^AssetDelivery:IndirectServerAddress=http://assets.example Portrait:UploadUrl=https://play.example/image/[0-9a-f]{64} WebResources:GameCrashUrl=$"),
             body.LaunchArguments);
     }
 
@@ -424,6 +426,29 @@ public class AuthEndpointTests
 
         Assert.AreEqual(HttpStatusCode.OK, first.StatusCode);
         Assert.AreEqual(HttpStatusCode.OK, second.StatusCode);
+    }
+
+    [TestMethod]
+    public void TheCrashPageIsEmptiedByTheLastArgument()
+    {
+        // An empty value anywhere but last would take the next argument as the crash page (the client's parser).
+        Assert.AreEqual("WebResources:GameCrashUrl=",
+            AuthEndpoints.BuildLaunchArguments(new WebAPIOptions(), "token"));
+        Assert.AreEqual("A:B=c Portrait:UploadUrl=https://play.example/image/token WebResources:GameCrashUrl=",
+            AuthEndpoints.BuildLaunchArguments(new WebAPIOptions { LaunchArguments = " A:B=c ", PortraitUploadUrl = "https://play.example/image/" }, "token"));
+    }
+
+    [TestMethod]
+    public void GameCrashUrlInLaunchArgumentsRefusesToStart()
+    {
+        using var host = new WebAPIHost(new()
+        {
+            ["WebAPI:LaunchArguments"] = "WebResources:GameCrashUrl=https://example.com/",
+        });
+
+        var exception = Assert.Throws<Exception>(() => host.CreateClient());
+
+        Assert.Contains("must not contain GameCrashUrl", exception.ToString());
     }
 
     [TestMethod]

@@ -5,6 +5,8 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 
+using Avalonia.Threading;
+
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -179,6 +181,11 @@ public partial class Login : Popup
 
         _server.Process.Exited += _server.ClientProcessExited;
 
+        // If the game closes right away because it couldn't start its graphics, say so (Helpers/ClientCrash.cs).
+        var launchedUtc = DateTime.UtcNow;
+        var logPath = ClientCrash.LogPath(workingDirectory);
+        _server.Process.Exited += (_, _) => OnClientExited(launchedUtc, logPath);
+
         try
         {
             _server.Process.Start();
@@ -192,6 +199,47 @@ public partial class Login : Popup
             _server.Process?.Dispose();
             _server.Process = null;
         }
+    }
+
+    /// <summary>
+    /// The game process ended. Off the UI thread (Exited is raised on the thread pool): reads the end of the client's log
+    /// only when the game ran briefly, then shows <see cref="NotEnoughResources"/> on the UI thread.
+    /// </summary>
+    private static void OnClientExited(DateTime launchedUtc, string logPath)
+    {
+        try
+        {
+            var ranFor = DateTime.UtcNow - launchedUtc;
+
+            if (ranFor >= ClientCrash.QuickExit || !ClientCrash.ShouldWarn(ranFor, ClientCrash.LogShowsDisplayFailure(logPath, launchedUtc)))
+                return;
+
+            LogManager.GetCurrentClassLogger().Warn("The game closed {seconds:0} s after Play: it couldn't start its graphics (G25).",
+                ranFor.TotalSeconds);
+
+            Dispatcher.UIThread.Post(ShowNotEnoughResources);
+        }
+        catch (Exception ex)
+        {
+            LogManager.GetCurrentClassLogger().Error(ex, "Failed to check why the game closed.");
+        }
+    }
+
+    private static void ShowNotEnoughResources()
+    {
+        var window = App.GetWindow();
+
+        if (window.WindowState == Avalonia.Controls.WindowState.Minimized)
+            window.WindowState = Avalonia.Controls.WindowState.Normal;
+
+        window.Activate();
+
+        // An open dialog isn't replaced (it may hold what the player was typing); the message goes to the
+        // notifications instead.
+        if (App.IsPopupOpen)
+            App.AddNotification(App.GetText("Text.Lodge.NoResources.Title"), true);
+        else
+            App.ShowPopup(new NotEnoughResources());
     }
 
     private async Task NotifyDirectX9MissingAsync()
