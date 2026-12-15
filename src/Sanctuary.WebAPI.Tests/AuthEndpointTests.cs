@@ -209,8 +209,8 @@ public class AuthEndpointTests
     }
 
     [TestMethod]
-    [DataRow("alice ")]
     [DataRow(" alice")]
+    [DataRow("alice\t")]
     [DataRow("alic\u00e9")]
     [DataRow("al\u0131ce")]
     [DataRow("alice\n")]
@@ -228,6 +228,23 @@ public class AuthEndpointTests
 
         Assert.AreEqual(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.AreEqual(await unknown.Content.ReadAsStringAsync(), await response.Content.ReadAsStringAsync());
+    }
+
+    [TestMethod]
+    public async Task TrailingSpacesStillSignInAndShareTheLockout()
+    {
+        using var host = new WebAPIHost(Lockout(perAddress: 3));
+        await host.StartAsync();
+
+        using (var spaced = await host.LoginAsync("alice  "))
+            Assert.AreEqual(HttpStatusCode.OK, spaced.StatusCode, "launchers send what was typed, trailing spaces included");
+
+        for (var i = 0; i < 3; i++)
+            (await host.LoginAsync("alice" + new string(' ', i + 1), "wrong-password")).Dispose();
+
+        using var plain = await host.LoginAsync("alice");
+
+        Assert.AreEqual((HttpStatusCode)429, plain.StatusCode, "failures with trailing spaces count against the same name");
     }
 
     [TestMethod]

@@ -4,8 +4,10 @@ namespace Sanctuary.Core.Logging;
 
 /// <summary>
 /// Which connection's packet this thread is handling, so that the lines its handlers log count against that connection's
-/// <see cref="ClientLogAllowance"/>. A player connection enters it around each packet it hands to the handlers; work that
-/// isn't handling a client's packet (a zone's tick, a background service) has none, and its lines are never limited.
+/// <see cref="ClientLogAllowance"/>. A player connection enters it around each packet it hands to the handlers, so it
+/// covers the synchronous part of each packet handler. Work that isn't that has none and its lines are never limited: a
+/// zone's tick, a background service, work a handler queues to run later (<c>QueueWork</c>), and code outside the
+/// handlers with loggers of its own (the game's services).
 /// </summary>
 public static class ClientLogScope
 {

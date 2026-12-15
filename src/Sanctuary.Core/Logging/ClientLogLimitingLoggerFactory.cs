@@ -8,7 +8,8 @@ namespace Sanctuary.Core.Logging;
 /// <summary>
 /// The logger factory packet handlers are given. Its loggers write a line at Information or above only while the
 /// connection whose packet is being handled (<see cref="ClientLogScope"/>) has some of its <see cref="ClientLogAllowance"/>
-/// left; with no connection in scope, every line is written. The categories in <see cref="Records"/> are never limited.
+/// left; with no connection in scope (work queued to run later, say), every line is written. The categories in
+/// <see cref="Records"/> are never limited.
 /// </summary>
 public sealed class ClientLogLimitingLoggerFactory : ILoggerFactory
 {
