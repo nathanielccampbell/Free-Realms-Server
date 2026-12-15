@@ -260,7 +260,8 @@ public static class CharacterLoginRequestHandler
     // waited (or a second one for the same character) always carries the ticket the gateway will check.
     private static void Admit(LoginConnection connection, GatewayConnection gateway, ulong characterId)
     {
-        var ticket = Guid.NewGuid();
+        // Carries the time it was made, so the Gateway refuses it once it is a few minutes old (GatewayTicket).
+        var ticket = GatewayTicket.Create(DateTimeOffset.UtcNow);
 
         int updated;
 

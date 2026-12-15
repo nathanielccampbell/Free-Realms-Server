@@ -88,7 +88,10 @@ public class UdpManager<TConnection> : IUdpManager, IDisposable where TConnectio
     protected readonly PooledList<TConnection> ConnectionList;
     protected readonly PooledList<UdpConnection> DisconnectPendingList;
 
-    protected readonly ConcurrentDictionary<int, TConnection> AddressHashTable;
+    // Keyed by the whole address, which compares by its bytes: a key that was only its hash code let two addresses that
+    // hash alike share an entry, and removing one connection could then take out the other's (Evergrove).
+    // Each key is the connection's own copy (UdpConnection.SocketAddress), never the receive buffer.
+    protected readonly ConcurrentDictionary<SocketAddress, TConnection> AddressHashTable;
     protected readonly ConcurrentDictionary<int, TConnection> ConnectCodeHashTable;
 
     private readonly Internal.PriorityQueue<UdpConnection, UdpClockStamp>? PriorityQueue;
@@ -107,6 +110,13 @@ public class UdpManager<TConnection> : IUdpManager, IDisposable where TConnectio
 
     private byte[] _buffer;
     private SocketAddress _socketAddress;
+
+    /// <summary>
+    /// The shortest connect request a connection can be made from: the 2-byte header, the protocol version, the connect
+    /// code and the largest packet size. UdpConnection's Connect case reads all three and sends no confirm without them,
+    /// so a shorter request would only hold a connection slot until HandshakeTimeout.
+    /// </summary>
+    internal const int MinConnectRequestLength = 2 + 4 + 4 + 4;
 
     public bool EventQueuing
     {
@@ -254,7 +264,7 @@ public class UdpManager<TConnection> : IUdpManager, IDisposable where TConnectio
         ConnectionList = new PooledList<TConnection>();
         DisconnectPendingList = new PooledList<UdpConnection>();
 
-        AddressHashTable = new ConcurrentDictionary<int, TConnection>(Environment.ProcessorCount, Params.HashTableSize);
+        AddressHashTable = new ConcurrentDictionary<SocketAddress, TConnection>(Environment.ProcessorCount, Params.HashTableSize);
 
         // rarely used, so make it a fraction of the main tables size
         ConnectCodeHashTable = new ConcurrentDictionary<int, TConnection>(Environment.ProcessorCount, Math.Max(Params.HashTableSize / 5, 10));
@@ -766,11 +776,15 @@ public class UdpManager<TConnection> : IUdpManager, IDisposable where TConnectio
 
             if (zeroByte == 0 && packetType == (byte)UdpPacketType.Connect)
             {
+                // A request too short to hold the protocol version, connect code and packet size can't become a connection, so it
+                // is dropped before it is counted against the sender's connect allowance (a burst of them would
+                // otherwise refuse the sender's next real request).
+                if (data.Length < MinConnectRequestLength)
+                    return;
+
                 // Checked before the limits below, so a request that is ignored for its size uses up none of them and makes
-                // no connection.  (A request too short to say a size is never answered either: under 10 bytes makes no
-                // connection, and the connection that 10 to 13 bytes make can't read a size, so it never confirms and goes
-                // at the handshake timeout.)
-                if (Params.MinRawPacketSize > 0 && data.Length >= ConnectRequestSizeOffset + sizeof(int))
+                // no connection.
+                if (Params.MinRawPacketSize > 0)
                 {
                     var askedSize = BinaryPrimitives.ReadInt32BigEndian(data.Slice(ConnectRequestSizeOffset));
 
@@ -798,10 +812,9 @@ public class UdpManager<TConnection> : IUdpManager, IDisposable where TConnectio
                     return;
                 }
 
-                // Skip protocol version
-                reader.Advance(4);
-
-                if (!reader.TryReadInt32(out int connectCode))
+                // Skip protocol version. A request too short to hold it and the connect code is dropped quietly: Advance
+                // threw on it, and each one was logged as an exception (Evergrove).
+                if (!reader.TryReadInt32(out _) || !reader.TryReadInt32(out int connectCode))
                     return;
 
                 var newCon = ActivatorUtilities.CreateInstance<TConnection>(_serviceProvider, this, socketAddress, connectCode);
@@ -849,7 +862,7 @@ public class UdpManager<TConnection> : IUdpManager, IDisposable where TConnectio
 
                                     lock (_connectionGuard)
                                     {
-                                        AddressHashTable.Remove(AddressHashValue(curCon.SocketAddress), out _);
+                                        AddressHashTable.TryRemove(KeyValuePair.Create(curCon.SocketAddress, curCon));
                                         _connectLimiter.ConnectionRemoved(curCon.SocketAddress, CachedClock);
 
                                         // copy it, since the caller's socket address is the receive buffer, reused for the next packet
@@ -859,7 +872,7 @@ public class UdpManager<TConnection> : IUdpManager, IDisposable where TConnectio
                                         curCon.EndPoint = ipEndPoint;
                                         curCon.SocketAddress = newAddress;
 
-                                        AddressHashTable.TryAdd(AddressHashValue(curCon.SocketAddress), curCon);
+                                        AddressHashTable.TryAdd(curCon.SocketAddress, curCon);
                                         _connectLimiter.ConnectionAdded(curCon.SocketAddress, CachedClock);
                                     }
 
@@ -926,16 +939,11 @@ public class UdpManager<TConnection> : IUdpManager, IDisposable where TConnectio
     {
         lock (_connectionGuard)
         {
-            if (AddressHashTable.TryGetValue(AddressHashValue(socketAddress), out var udpConnection))
+            if (AddressHashTable.TryGetValue(socketAddress, out var udpConnection))
                 return udpConnection;
         }
 
         return null;
-    }
-
-    protected int AddressHashValue(SocketAddress socketAddress)
-    {
-        return socketAddress.GetHashCode();
     }
 
     public void AddConnection(TConnection con)
@@ -944,7 +952,7 @@ public class UdpManager<TConnection> : IUdpManager, IDisposable where TConnectio
         {
             ConnectionList.Add(con);
 
-            if (AddressHashTable.TryAdd(AddressHashValue(con.SocketAddress), con))
+            if (AddressHashTable.TryAdd(con.SocketAddress, con))
                 _connectLimiter.ConnectionAdded(con.SocketAddress, CachedClock);
 
             ConnectCodeHashTable.TryAdd(con.ConnectCode, con);
@@ -1267,12 +1275,18 @@ public class UdpManager<TConnection> : IUdpManager, IDisposable where TConnectio
             if (PriorityQueue is not null)
                 PriorityQueue.Remove(con);
 
-            ConnectCodeHashTable.Remove(con.ConnectCode, out _);
-
-            if (!AddressHashTable.TryRemove(AddressHashValue(con.SocketAddress), out var conInstance))
+            if (con is not TConnection conInstance)
                 return;
 
-            _connectLimiter.ConnectionRemoved(conInstance.SocketAddress, CachedClock);
+            // Only this connection's own entries: another connection may hold the same connect code (the client picks
+            // it), and removing by key alone took that one's entry out instead (Evergrove).
+            ConnectCodeHashTable.TryRemove(KeyValuePair.Create(conInstance.ConnectCode, conInstance));
+
+            // The limiter counted this connection only if it got the address's entry (AddConnection), so it is told only
+            // if this connection still had it. The list is left either way: a connection that never had the entry would
+            // otherwise stay in it for good, and count towards MaxConnections.
+            if (AddressHashTable.TryRemove(KeyValuePair.Create(conInstance.SocketAddress, conInstance)))
+                _connectLimiter.ConnectionRemoved(conInstance.SocketAddress, CachedClock);
 
             ConnectionList.Remove(conInstance);
         }
