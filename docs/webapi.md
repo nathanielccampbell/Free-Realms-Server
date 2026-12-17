@@ -298,6 +298,7 @@ the account out of every other PC first (offer it as "Sign out my other PCs")
 | 5xx, no answer | Server down | "Can't reach the server". Whether it was changed is unknown: try the new password at sign-in, then the old |
 
 - It works with device tokens turned off too, and needs no token: the old password is the proof.
+- **Known limit.** A `/login` or `/session` that was already past its password or token check when the change commits can still finish and hand out a session or token (a window of a few milliseconds, and only a holder of the old password or token can open it). The device-token audit (task G) will look at closing it.
 - Neither password is ever logged. Clear all three fields once it succeeds, and the old password when the answer was `401`.
 - A launcher that holds a device token for the account must drop it: it was just revoked.
 - Players who forgot the password can't use this. There is no email recovery; staff reset it (see "Staff password

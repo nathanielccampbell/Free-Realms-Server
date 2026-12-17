@@ -177,6 +177,7 @@ If the game isn't there yet, Play downloads it (about 850 MB). Your other folder
   <x:String x:Key="Text.ChangePassword.Success" xml:space="preserve">Password changed. Your account was signed out on every PC, this one included: sign in again with the new password.</x:String>
   <x:String x:Key="Text.ChangePassword.Unauthorized" xml:space="preserve">Wrong username or old password.</x:String>
   <x:String x:Key="Text.ChangePassword.TooManyAttempts" xml:space="preserve">Too many attempts. Try again in {0}.</x:String>
+  <x:String x:Key="Text.ChangePassword.ServerDown" xml:space="preserve">If you're not sure it went through, try signing in with your new password first.</x:String>
 
   <!-- Server Operations -->
   <x:String x:Key="Text.Server.LocalHttpWarning" xml:space="preserve">Local test server without HTTPS. Don't reuse a real password here.</x:String>

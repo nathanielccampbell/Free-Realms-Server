@@ -18,6 +18,8 @@ public static class WebApiMessages
     {
         WebApiStatus.WrongCredentials => App.GetText("Text.ChangePassword.Unauthorized"),
         WebApiStatus.TooManyAttempts => App.GetText("Text.ChangePassword.TooManyAttempts", WebApiClient.FormatWait(result.RetryAfter)),
+        // The change may have gone through before the answer was lost.
+        WebApiStatus.ServerDown => App.GetText("Text.WebApi.ServerDown") + " " + App.GetText("Text.ChangePassword.ServerDown"),
         _ => Describe(result, isLogin: false)
     };
 

@@ -243,6 +243,7 @@ public class WebApiClientTests
     [DataRow(HttpStatusCode.BadGateway, WebApiStatus.ServerDown)]
     [DataRow(HttpStatusCode.NotFound, WebApiStatus.Unexpected)]
     [DataRow(HttpStatusCode.Conflict, WebApiStatus.Unexpected)]
+    [DataRow(HttpStatusCode.OK, WebApiStatus.Unexpected)]
     public async Task Change_password_status_codes(HttpStatusCode status, WebApiStatus expected)
     {
         var (client, _) = Client(_ => new HttpResponseMessage(status));

@@ -111,7 +111,8 @@ public static class WebApiClient
 
                 return new WebApiResult { Status = WebApiStatus.Ok, Login = login, HttpStatus = httpStatus };
 
-            case HttpStatusCode.OK:
+            // A 200 from /password is not what this server sends; only the 204 means it was changed.
+            case HttpStatusCode.OK when !isPasswordChange:
                 return new WebApiResult { Status = WebApiStatus.Ok, HttpStatus = httpStatus };
 
             // The password was changed (and the account signed out everywhere); there is no body.
