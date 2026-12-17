@@ -49,7 +49,7 @@ public class AccountSessionTests
     {
         var account = new AccountSession();
 
-        var signedIn = account.SignIn(url, "nate", new LoginResponse { SessionId = "s0", DeviceToken = token, Username = serverName });
+        var signedIn = account.SignIn(url, "nate", new LoginResponse { SessionId = "s0", DeviceToken = token, Username = serverName }, out _);
 
         Assert.IsTrue(signedIn);
 
@@ -82,7 +82,7 @@ public class AccountSessionTests
 
         var account = new AccountSession();
 
-        Assert.IsTrue(account.SignIn(BaseUrl, "nate", result.Login!));
+        Assert.IsTrue(account.SignIn(BaseUrl, "nate", result.Login!, out _));
         Assert.IsTrue(account.IsSignedIn);
         Assert.AreEqual("Nate_Real", account.Username, "The name as the server stores it.");
     }
@@ -100,7 +100,8 @@ public class AccountSessionTests
 
         var account = new AccountSession();
 
-        Assert.IsFalse(account.SignIn(BaseUrl, "nate", result.Login));
+        Assert.IsFalse(account.SignIn(BaseUrl, "nate", result.Login, out var declined));
+        Assert.IsNull(declined, "The server issued no token, so there is nothing to cancel.");
         Assert.IsFalse(account.IsSignedIn);
     }
 
@@ -117,7 +118,7 @@ public class AccountSessionTests
 
         Assert.AreEqual(WebApiStatus.Ok, result.Status, "The sign-in itself is fine; the player just isn't kept signed in.");
         Assert.IsNull(result.Login!.DeviceToken);
-        Assert.IsFalse(new AccountSession().SignIn(BaseUrl, "nate", result.Login));
+        Assert.IsFalse(new AccountSession().SignIn(BaseUrl, "nate", result.Login, out _));
     }
 
     [TestMethod]
@@ -141,18 +142,35 @@ public class AccountSessionTests
     {
         var account = new AccountSession();
 
-        account.SignIn(BaseUrl, "nate", new LoginResponse { SessionId = "s", DeviceToken = FirstToken, Username = hostileName });
+        account.SignIn(BaseUrl, "nate", new LoginResponse { SessionId = "s", DeviceToken = FirstToken, Username = hostileName }, out _);
 
         Assert.AreEqual("nate", account.Username, "What the player typed is used instead.");
     }
 
     [TestMethod]
-    public void A_token_isnt_held_for_a_public_http_address()
+    public async Task A_token_isnt_held_for_a_public_http_address_and_there_is_nobody_to_cancel_it_with()
     {
         var account = new AccountSession();
 
-        Assert.IsFalse(account.SignIn("http://play.example.com", "nate", new LoginResponse { SessionId = "s", DeviceToken = FirstToken }));
+        Assert.IsFalse(account.SignIn("http://play.example.com", "nate", new LoginResponse { SessionId = "s", DeviceToken = FirstToken }, out var declined));
         Assert.IsFalse(account.IsSignedIn);
+
+        // The address is one the launcher never talks to, so the token is just dropped.
+        Assert.IsNotNull(declined);
+
+        var (client, stub) = Client(_ => new HttpResponseMessage(HttpStatusCode.OK));
+
+        Assert.IsFalse(await declined.SendAsync(client));
+        Assert.AreEqual(0, stub.Calls);
+    }
+
+    [TestMethod]
+    public void A_token_that_is_not_well_formed_has_nothing_to_cancel()
+    {
+        var account = new AccountSession();
+
+        Assert.IsFalse(account.SignIn(BaseUrl, "nate", new LoginResponse { SessionId = "s", DeviceToken = "has space" }, out var declined));
+        Assert.IsNull(declined);
     }
 
     [TestMethod]
@@ -257,15 +275,19 @@ public class AccountSessionTests
         var trade = await account.TradeAsync(client, current);
 
         Assert.AreEqual(SessionOutcome.AddressChanged, trade.Outcome);
-        Assert.AreEqual(0, stub.Calls, "The token must not reach the new address.");
         Assert.IsFalse(account.IsSignedIn);
         Assert.IsNull(account.Username);
+
+        // The token went back to the address that issued it, to be cancelled, and nowhere else.
+        Assert.AreEqual(1, stub.Calls, "The token must not reach the new address; the issuer is told to cancel it.");
+        Assert.AreEqual("https://play.example.com/logout", stub.Sent[0].Url);
+        Assert.AreEqual($$"""{"deviceToken":"{{FirstToken}}"}""", stub.Sent[0].Body);
 
         // Gone for good: pointing the address back doesn't bring it back.
         var again = await account.TradeAsync(client, BaseUrl);
 
         Assert.AreEqual(SessionOutcome.NotSignedIn, again.Outcome);
-        Assert.AreEqual(0, stub.Calls);
+        Assert.AreEqual(1, stub.Calls);
     }
 
     [TestMethod]
@@ -273,13 +295,54 @@ public class AccountSessionTests
     {
         var account = SignedIn();
 
-        Assert.IsFalse(account.DropIfAddressChanged(BaseUrl));
+        Assert.IsFalse(account.DropIfAddressChanged(BaseUrl, out var none));
+        Assert.IsNull(none);
         Assert.IsTrue(account.IsSignedIn);
 
-        Assert.IsTrue(account.DropIfAddressChanged("https://evil.example.net"));
+        Assert.IsTrue(account.DropIfAddressChanged("https://evil.example.net", out var signOut));
         Assert.IsFalse(account.IsSignedIn);
+        Assert.IsNotNull(signOut, "The issuing address is told, once.");
 
-        Assert.IsFalse(account.DropIfAddressChanged("https://evil.example.net"), "Nothing left to drop.");
+        Assert.IsFalse(account.DropIfAddressChanged("https://evil.example.net", out var again), "Nothing left to drop.");
+        Assert.IsNull(again);
+    }
+
+    [TestMethod]
+    public async Task A_manifest_refresh_that_changes_the_address_cancels_the_token_at_the_issuer_not_the_new_address()
+    {
+        var account = SignedIn("https://play.example.com/api");
+        var (client, stub) = Client(_ => new HttpResponseMessage(HttpStatusCode.OK));
+
+        Assert.IsTrue(account.DropIfAddressChanged("https://evil.example.net/api", out var signOut));
+        Assert.IsTrue(await signOut!.SendAsync(client));
+
+        Assert.AreEqual(1, stub.Calls);
+        Assert.AreEqual("https://play.example.com/api/logout", stub.Sent[0].Url);
+        Assert.AreEqual($$"""{"deviceToken":"{{FirstToken}}"}""", stub.Sent[0].Body);
+    }
+
+    [TestMethod]
+    public async Task A_refresh_that_changes_the_address_during_a_trade_leaves_the_cancelling_to_the_trade()
+    {
+        var account = SignedIn();
+        var release = new TaskCompletionSource();
+        var paths = new List<string>();
+
+        var client = new HttpClient(new TransportPolicyHandler(new DelayedHandler(async () =>
+        {
+            await release.Task;
+            return Granted("s2", SecondToken);
+        }, request => paths.Add(request.RequestUri!.Host + request.RequestUri.AbsolutePath))));
+
+        var trade = account.TradeAsync(client, BaseUrl);
+
+        Assert.IsTrue(account.DropIfAddressChanged("https://evil.example.net", out var signOut));
+        Assert.IsNull(signOut, "The token is on the wire already; the one that comes back is cancelled instead.");
+
+        release.SetResult();
+
+        Assert.AreEqual(SessionOutcome.NotSignedIn, (await trade).Outcome);
+        CollectionAssert.AreEqual(new[] { "play.example.com/session", "play.example.com/logout" }, paths);
     }
 
     [TestMethod]
@@ -291,7 +354,8 @@ public class AccountSessionTests
         var trade = await account.TradeAsync(client, "http://play.example.com");
 
         Assert.AreEqual(SessionOutcome.AddressChanged, trade.Outcome);
-        Assert.AreEqual(0, stub.Calls);
+        Assert.AreEqual(1, stub.Calls);
+        Assert.AreEqual("https://play.example.com/logout", stub.Sent[0].Url, "Cancelled at the issuer, over HTTPS.");
     }
 
     [TestMethod]
@@ -534,7 +598,7 @@ public class AccountSessionTests
         var account = SignedIn();
         var (client, stub) = Client(_ => new HttpResponseMessage(HttpStatusCode.OK));
 
-        var pending = account.Detach(BaseUrl);
+        var pending = account.Detach();
 
         Assert.IsFalse(account.IsSignedIn, "Forgotten before the server is reached.");
         Assert.IsNotNull(pending);
@@ -550,25 +614,46 @@ public class AccountSessionTests
         var account = SignedIn();
         var (client, _) = Client(_ => throw new HttpRequestException("Connection refused"));
 
-        var pending = account.Detach(BaseUrl);
+        var pending = account.Detach();
 
         Assert.IsFalse(await pending!.SendAsync(client));
         Assert.IsFalse(account.IsSignedIn);
     }
 
     [TestMethod]
-    public void Sign_out_after_the_address_changed_sends_the_token_nowhere()
+    public async Task Sign_out_after_the_address_changed_still_goes_to_the_issuer_only()
+    {
+        // Detach takes no address: the token goes to the one that issued it, whatever the manifest says now.
+        var account = SignedIn();
+        var (client, stub) = Client(_ => new HttpResponseMessage(HttpStatusCode.OK));
+
+        var pending = account.Detach();
+
+        Assert.IsFalse(account.IsSignedIn);
+        Assert.IsTrue(await pending!.SendAsync(client));
+        Assert.AreEqual("https://play.example.com/logout", stub.Sent.Single().Url);
+    }
+
+    [TestMethod]
+    public async Task A_sign_out_does_not_follow_a_redirect_with_the_token()
     {
         var account = SignedIn();
+        var (client, stub) = Client(_ =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.TemporaryRedirect);
+            response.Headers.Location = new Uri("https://evil.example.net/logout");
+            return response;
+        });
 
-        Assert.IsNull(account.Detach("https://evil.example.net"));
-        Assert.IsFalse(account.IsSignedIn);
+        // The stub doesn't follow redirects (like the launcher's token client): the answer is a failure, nothing more.
+        Assert.IsFalse(await account.Detach()!.SendAsync(client));
+        Assert.AreEqual(1, stub.Calls);
     }
 
     [TestMethod]
     public void Sign_out_when_not_signed_in_has_nothing_to_send()
     {
-        Assert.IsNull(new AccountSession().Detach(BaseUrl));
+        Assert.IsNull(new AccountSession().Detach());
     }
 
     [TestMethod]
@@ -587,7 +672,7 @@ public class AccountSessionTests
         var trade = account.TradeAsync(client, BaseUrl);
 
         // The old token is on the wire already: it isn't sent a second time. The answer's token is cancelled instead.
-        Assert.IsNull(account.Detach(BaseUrl));
+        Assert.IsNull(account.Detach());
         Assert.IsFalse(account.IsSignedIn);
 
         release.SetResult();
@@ -610,6 +695,168 @@ public class AccountSessionTests
         Assert.AreEqual($$"""{"deviceToken":"{{FirstToken}}"}""", stub.LastBody, "Not signing out everywhere: that's for a later task.");
     }
 
+    [TestMethod]
+    public async Task Closing_while_Play_is_on_the_wire_waits_for_it_and_cancels_the_token_it_brings_back()
+    {
+        var account = SignedIn();
+        var release = new TaskCompletionSource();
+        var sent = new List<string>();
+
+        var client = new HttpClient(new TransportPolicyHandler(new DelayedHandler(async () =>
+        {
+            await release.Task;
+            return Granted("s2", SecondToken);
+        }, request => sent.Add(request.RequestUri!.AbsolutePath + " " + request.Content!.ReadAsStringAsync().Result))));
+
+        Assert.IsTrue(account.WhenIdle.IsCompleted, "Nothing on the wire yet.");
+
+        var trade = account.TradeAsync(client, BaseUrl);
+        var idle = account.WhenIdle;
+
+        Assert.IsFalse(idle.IsCompleted);
+
+        // What closing the launcher does: forget the account, and wait for the trade.
+        Assert.IsNull(account.Detach());
+
+        release.SetResult();
+        await idle.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.IsTrue((await trade).Outcome == SessionOutcome.NotSignedIn);
+        Assert.AreEqual(2, sent.Count);
+        Assert.IsTrue(sent[0].StartsWith("/session "));
+        Assert.AreEqual($$"""/logout {"deviceToken":"{{SecondToken}}"}""", sent[1], "The token the trade brought back is signed out.");
+        Assert.IsTrue(account.WhenIdle.IsCompleted);
+    }
+
+    [TestMethod]
+    public async Task Signing_out_while_Play_is_on_the_wire_and_failing_cancels_the_token_that_was_sent()
+    {
+        var account = SignedIn();
+        var release = new TaskCompletionSource();
+        var sent = new List<string>();
+
+        var client = new HttpClient(new TransportPolicyHandler(new DelayedHandler(async () =>
+        {
+            await release.Task;
+            return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+        }, request => sent.Add(request.RequestUri!.AbsolutePath + " " + request.Content!.ReadAsStringAsync().Result))));
+
+        var trade = account.TradeAsync(client, BaseUrl);
+
+        Assert.IsNull(account.Detach());
+
+        release.SetResult();
+
+        Assert.AreEqual(SessionOutcome.Failed, (await trade).Outcome);
+        Assert.AreEqual($$"""/logout {"deviceToken":"{{FirstToken}}"}""", sent.Last(), "The old token still works on the server, so it is cancelled.");
+    }
+
+    // --- Sign in, then bind the token ---------------------------------------------------------------------------
+
+    [TestMethod]
+    public async Task A_sign_in_binds_the_token_to_the_address_it_was_sent_to()
+    {
+        var current = BaseUrl;
+        var stub = new StubHandler(_ => Granted("s1", FirstToken, "Nate_Real"));
+        var client = new HttpClient(new TransportPolicyHandler(stub));
+        var account = new AccountSession();
+
+        var attempt = await SignInFlow.LoginAndBindAsync(client, client, account, BaseUrl, () => current, "nate", "hunter22", signOutOthers: false);
+
+        Assert.AreEqual(SignInOutcome.SignedIn, attempt.Outcome);
+        Assert.AreEqual("s1", attempt.Login!.SessionId);
+        Assert.IsTrue(account.IsSignedIn);
+        Assert.AreEqual("Nate_Real", account.Username);
+        Assert.AreEqual(1, stub.Calls);
+        Assert.AreEqual("https://play.example.com/login", stub.Sent[0].Url);
+    }
+
+    [TestMethod]
+    public async Task A_sign_in_is_kept_when_the_address_is_written_another_way()
+    {
+        var stub = new StubHandler(_ => Granted("s1", FirstToken));
+        var client = new HttpClient(new TransportPolicyHandler(stub));
+        var account = new AccountSession();
+
+        var attempt = await SignInFlow.LoginAndBindAsync(client, client, account, BaseUrl, () => "https://PLAY.example.com:443/other", "nate", "hunter22", signOutOthers: false);
+
+        Assert.AreEqual(SignInOutcome.SignedIn, attempt.Outcome);
+        Assert.IsTrue(account.IsSignedIn);
+    }
+
+    [TestMethod]
+    public async Task A_refresh_that_changes_the_address_during_sign_in_does_not_bind_the_token_to_the_new_address()
+    {
+        // The manifest is refreshed while the login request is on its way.
+        var current = BaseUrl;
+
+        var stub = new StubHandler(request =>
+        {
+            if (request.RequestUri!.AbsolutePath != "/login")
+                return new HttpResponseMessage(HttpStatusCode.OK);
+
+            current = "https://evil.example.net";
+
+            return Granted("s1", FirstToken);
+        });
+
+        var client = new HttpClient(new TransportPolicyHandler(stub));
+        var account = new AccountSession();
+
+        var attempt = await SignInFlow.LoginAndBindAsync(client, client, account, BaseUrl, () => current, "nate", "hunter22", signOutOthers: false);
+
+        Assert.AreEqual(SignInOutcome.AddressChanged, attempt.Outcome);
+        Assert.IsNull(attempt.Login, "The game is not started with a session from an address that is no longer the server's.");
+        Assert.IsFalse(account.IsSignedIn, "Not held, and not bound to the new address.");
+
+        // The password went to the address it was typed for; the token is cancelled there, and nothing reaches the new address.
+        Assert.AreEqual(2, stub.Calls);
+        Assert.AreEqual("https://play.example.com/login", stub.Sent[0].Url);
+        Assert.AreEqual("https://play.example.com/logout", stub.Sent[1].Url);
+        Assert.AreEqual($$"""{"deviceToken":"{{FirstToken}}"}""", stub.Sent[1].Body);
+        Assert.IsFalse(stub.Sent.Any(s => s.Url.Contains("evil")));
+
+        var trade = await account.TradeAsync(client, "https://evil.example.net");
+
+        Assert.AreEqual(SessionOutcome.NotSignedIn, trade.Outcome);
+        Assert.AreEqual(2, stub.Calls);
+    }
+
+    [TestMethod]
+    public async Task A_change_of_address_during_sign_in_with_no_token_sends_nothing_more()
+    {
+        var current = BaseUrl;
+
+        var stub = new StubHandler(_ =>
+        {
+            current = "https://evil.example.net";
+
+            return Json(HttpStatusCode.OK, """{"sessionId":"s1","launchArguments":null}""");
+        });
+
+        var client = new HttpClient(new TransportPolicyHandler(stub));
+
+        var attempt = await SignInFlow.LoginAndBindAsync(client, client, new AccountSession(), BaseUrl, () => current, "nate", "hunter22", signOutOthers: false);
+
+        Assert.AreEqual(SignInOutcome.AddressChanged, attempt.Outcome);
+        Assert.AreEqual(1, stub.Calls);
+    }
+
+    [TestMethod]
+    public async Task A_failed_sign_in_holds_and_sends_nothing_more()
+    {
+        var stub = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.Unauthorized));
+        var client = new HttpClient(new TransportPolicyHandler(stub));
+        var account = new AccountSession();
+
+        var attempt = await SignInFlow.LoginAndBindAsync(client, client, account, BaseUrl, () => BaseUrl, "nate", "wrong", signOutOthers: false);
+
+        Assert.AreEqual(SignInOutcome.Failed, attempt.Outcome);
+        Assert.AreEqual(WebApiStatus.WrongCredentials, attempt.Result.Status);
+        Assert.IsFalse(account.IsSignedIn);
+        Assert.AreEqual(1, stub.Calls);
+    }
+
     // --- Nothing leaks ----------------------------------------------------------------------------------------
 
     [TestMethod]
@@ -618,7 +865,7 @@ public class AccountSessionTests
         var account = SignedIn();
         var login = new LoginResponse { SessionId = "s", DeviceToken = FirstToken };
 
-        var text = string.Join("|", account, login, new DeviceTokenRequest { DeviceToken = FirstToken }, account.Detach(BaseUrl), new GameSession("s", "args"));
+        var text = string.Join("|", account, login, new DeviceTokenRequest { DeviceToken = FirstToken }, account.Detach(), new GameSession("s", "args"));
 
         Assert.IsFalse(text.Contains(FirstToken));
     }

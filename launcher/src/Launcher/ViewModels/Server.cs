@@ -407,7 +407,10 @@ public partial class Server : ObservableObject
             // No redirects: the token goes to the address that issued it and nowhere else.
             using var httpClient = HttpHelper.CreateHttpClient(followRedirects: false);
 
-            trade = await Account.TradeAsync(httpClient, Info.WebApiUrl);
+            // On the thread pool, so closing the launcher can wait for it (with the UI thread blocked) and still see it finish.
+            var url = Info.WebApiUrl;
+
+            trade = await Task.Run(() => Account.TradeAsync(httpClient, url));
         }
         finally
         {
@@ -461,31 +464,45 @@ public partial class Server : ObservableObject
     [RelayCommand]
     public async Task SignOutAsync()
     {
-        var pending = Account.Detach(Info.WebApiUrl);
+        var pending = Account.Detach();
 
         NotifyAccountChanged();
 
+        await SendSignOutAsync(pending);
+    }
+
+    /// <summary>Tells the address that issued a token that it is no longer wanted. Best effort; a failure is only logged.</summary>
+    private async Task SendSignOutAsync(PendingLogout? pending)
+    {
         if (pending is null)
             return;
 
-        using var httpClient = HttpHelper.CreateHttpClient(followRedirects: false);
+        try
+        {
+            // No redirects: the token goes to the address that issued it and nowhere else.
+            using var httpClient = HttpHelper.CreateHttpClient(followRedirects: false);
 
-        if (!await pending.SendAsync(httpClient))
-            _logger.Info("The server '{Name}' couldn't be told about the sign-out. The sign-in ends by itself.", Info.Name);
+            if (!await pending.SendAsync(httpClient))
+                _logger.Info("The server '{Name}' couldn't be told about the sign-out. The sign-in ends by itself.", Info.Name);
+        }
+        catch (Exception ex)
+        {
+            _logger.Info(ex, "The server '{Name}' couldn't be told about the sign-out. The sign-in ends by itself.", Info.Name);
+        }
     }
 
     /// <summary>
     /// Forgets the sign-in and returns what to tell the server, for <see cref="Main.SignOutAllAsync"/> when the launcher
     /// closes. Doesn't touch the sidebar: the window is going away.
     /// </summary>
-    internal PendingLogout? DetachAccount() => Account.Detach(Info.WebApiUrl);
+    internal PendingLogout? DetachAccount() => Account.Detach();
 
     /// <summary>
     /// After the manifest was refreshed: ends the sign-in if the sign-in address is no longer the one that issued it.
     /// </summary>
     private void CheckAccountAddress()
     {
-        if (!Account.DropIfAddressChanged(Info.WebApiUrl))
+        if (!Account.DropIfAddressChanged(Info.WebApiUrl, out var pending))
             return;
 
         _logger.Warn("The sign-in address of server '{Name}' changed: signed out.", Info.Name);
@@ -493,6 +510,9 @@ public partial class Server : ObservableObject
         App.AddNotification(App.GetText("Text.Session.AddressChanged"), true);
 
         NotifyAccountChanged();
+
+        // To the address that issued the token, not the new one. Not awaited: the refresh doesn't wait for it.
+        _ = SendSignOutAsync(pending);
     }
 
     [RelayCommand]

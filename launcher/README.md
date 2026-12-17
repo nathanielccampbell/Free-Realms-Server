@@ -60,8 +60,12 @@ What the server must host for this is in [server/README.md](server/README.md).
 - **The device token is a credential, held in memory only.** It is sent only in the JSON body of `/session` and
   `/logout`, only over HTTPS (plain HTTP only to this machine or the local network, for a test server), and only to the
   origin (scheme, host and port) that issued it. The server's manifest can rewrite `WebApiUrl` on any refresh, so
-  the origin is compared at every use and on every refresh: if it changed, the token is dropped without being sent
-  and the player is told. Those requests don't follow redirects. The token never reaches the command line, a log,
+  the origin is compared at every use and on every refresh, and the token is bound to the address the sign-in was
+  sent to (read once, before the request, so a refresh during the sign-in can't move it). If the origin changed, the
+  token is dropped, never sent to the new address, and the player is told; the address that issued it is sent a
+  best-effort `/logout` so the token doesn't linger there. A token the launcher won't hold (an address it may not
+  carry one for) is dropped the same way. Closing the launcher also waits, within its few seconds, for a Play that is
+  on the wire and signs out the token that comes back. Those requests don't follow redirects. The token never reaches the command line, a log,
   a toast or `Launcher.xml`, and one token is never sent by two requests at once.
 - **HTTPS outside the local network.** Every request the launcher makes to a game server (server manifest, login,
   register, game files) must be `https://`, unless the host is this machine or a private network address

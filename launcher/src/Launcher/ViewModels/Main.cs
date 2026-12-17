@@ -163,9 +163,12 @@ public partial class Main : ObservableObject
     /// </summary>
     public void SignOutAllOnExit(TimeSpan limit)
     {
+        // A Play that is on the wire holds its token out: it signs out the token it brings back (the player is signed
+        // out now), so wait for it too, inside the same window.
+        var trades = Servers.Select(server => server.Account.WhenIdle).Where(t => !t.IsCompleted).ToList();
         var pending = Servers.Select(server => server.DetachAccount()).OfType<PendingLogout>().ToList();
 
-        if (pending.Count == 0)
+        if (pending.Count == 0 && trades.Count == 0)
             return;
 
         try
@@ -176,7 +179,17 @@ public partial class Main : ObservableObject
                 using var cancellation = new System.Threading.CancellationTokenSource(limit);
                 using var httpClient = HttpHelper.CreateHttpClient(followRedirects: false);
 
-                await Task.WhenAll(pending.Select(p => p.SendAsync(httpClient, cancellation.Token)));
+                var waits = pending.Select(p => (Task)p.SendAsync(httpClient, cancellation.Token))
+                    .Concat(trades.Select(t => t.WaitAsync(cancellation.Token)));
+
+                try
+                {
+                    await Task.WhenAll(waits);
+                }
+                catch (OperationCanceledException)
+                {
+                    // Out of time: the rest of the sign-ins expire by themselves.
+                }
             }).Wait(limit + TimeSpan.FromSeconds(1));
         }
         catch (Exception ex)

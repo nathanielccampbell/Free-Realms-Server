@@ -81,8 +81,9 @@ public sealed class AccountSession
     // Bumped whenever the token is dropped, so a trade that finishes after a sign-out can't bring the account back.
     private int _generation;
 
-    // 1 while a trade is on the wire: the one place a token is sent, so it is never sent twice at once.
-    private int _trading;
+    // Set while a trade is on the wire: the one place a token is sent, so it is never sent twice at once. The token is
+    // read in the same step that sets it, so "a trade is running" always means "the token is out".
+    private TaskCompletionSource? _tradeDone;
 
     /// <summary>The account name, while signed in.</summary>
     public string? Username { get; private set; }
@@ -99,6 +100,19 @@ public sealed class AccountSession
         }
     }
 
+    /// <summary>
+    /// Completes when the trade that is on the wire now has finished, including the sign-out of any token it brought
+    /// back after the player signed out meanwhile. Already complete when no trade is running. For closing the launcher.
+    /// </summary>
+    public Task WhenIdle
+    {
+        get
+        {
+            lock (_lock)
+                return _tradeDone?.Task ?? Task.CompletedTask;
+        }
+    }
+
     public override string ToString() => nameof(AccountSession);
 
     /// <summary>
@@ -107,7 +121,12 @@ public sealed class AccountSession
     /// </summary>
     /// <param name="webApiUrl">The address the sign-in was sent to.</param>
     /// <param name="typedUsername">What the player typed, used when the server sent no (valid) name.</param>
-    public bool SignIn(string webApiUrl, string typedUsername, LoginResponse login)
+    /// <param name="declined">
+    /// Set when the server issued a well-formed token that is not held (the address may not carry one): what to tell the
+    /// issuing address so the token doesn't linger there. <see cref="PendingLogout.SendAsync"/> sends nothing when that
+    /// address is not one the launcher may talk to, so the token is then just dropped. Null when the server issued none.
+    /// </param>
+    public bool SignIn(string webApiUrl, string typedUsername, LoginResponse login, out PendingLogout? declined)
     {
         var origin = OriginOf(webApiUrl);
 
@@ -115,9 +134,18 @@ public sealed class AccountSession
         {
             Clear();
 
-            // Only a token that is safe to hold: HTTPS, or plain HTTP on this PC or the local network (a test server).
-            if (login.DeviceToken is not { } token || !WebApiClient.IsValidDeviceToken(token) || origin is null || !TransportPolicy.IsAllowed(webApiUrl))
+            declined = null;
+
+            if (login.DeviceToken is not { } token || !WebApiClient.IsValidDeviceToken(token))
                 return false;
+
+            // Only a token that is safe to hold: HTTPS, or plain HTTP on this PC or the local network (a test server).
+            if (origin is null || !TransportPolicy.IsAllowed(webApiUrl))
+            {
+                declined = new PendingLogout(webApiUrl, token);
+
+                return false;
+            }
 
             _token = token;
             _issuerUrl = webApiUrl;
@@ -142,14 +170,20 @@ public sealed class AccountSession
     /// Drops the token if <paramref name="currentWebApiUrl"/> is not the address that issued it, and says so. Called when
     /// the manifest is refreshed, so the sidebar doesn't keep saying "signed in" for an address the token won't go to.
     /// </summary>
-    public bool DropIfAddressChanged(string currentWebApiUrl)
+    /// <param name="signOut">
+    /// What to tell the address that <em>issued</em> the token (never the new one), or null when there is nothing to send
+    /// (a trade is on the wire and signs out the token it receives instead).
+    /// </param>
+    public bool DropIfAddressChanged(string currentWebApiUrl, out PendingLogout? signOut)
     {
         lock (_lock)
         {
+            signOut = null;
+
             if (_token is null || IsBoundToCore(currentWebApiUrl))
                 return false;
 
-            Clear();
+            signOut = TakeLogoutCore();
 
             return true;
         }
@@ -157,39 +191,54 @@ public sealed class AccountSession
 
     /// <summary>
     /// Play with a token: trades it for a game session and the next token. Call it from inside Play's single-run guard.
+    /// Meant to be called from a thread-pool thread (<c>Task.Run</c>): closing the launcher waits for it with the UI
+    /// thread blocked, so it must not need that thread to finish.
     /// </summary>
     public async Task<SessionTrade> TradeAsync(HttpClient httpClient, string currentWebApiUrl, CancellationToken cancellationToken = default)
     {
-        if (Interlocked.CompareExchange(ref _trading, 1, 0) != 0)
-            return new SessionTrade { Outcome = SessionOutcome.Busy };
+        string token = null!;
+        string issuerUrl = null!;
+        int generation = 0;
+        TaskCompletionSource done = null!;
+        PendingLogout? signOut = null;
+
+        lock (_lock)
+        {
+            if (_tradeDone is not null)
+                return new SessionTrade { Outcome = SessionOutcome.Busy };
+
+            if (_token is null)
+                return new SessionTrade { Outcome = SessionOutcome.NotSignedIn };
+
+            if (!IsBoundToCore(currentWebApiUrl))
+            {
+                // The token goes back to the address that issued it, to be cancelled there, and to nobody else.
+                signOut = TakeLogoutCore();
+            }
+            else
+            {
+                token = _token;
+                issuerUrl = _issuerUrl!;
+                generation = _generation;
+                done = _tradeDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            }
+        }
+
+        if (signOut is not null)
+        {
+            await signOut.SendAsync(httpClient, cancellationToken).ConfigureAwait(false);
+
+            return new SessionTrade { Outcome = SessionOutcome.AddressChanged };
+        }
 
         try
         {
-            string token;
-            int generation;
-
-            lock (_lock)
-            {
-                if (_token is null)
-                    return new SessionTrade { Outcome = SessionOutcome.NotSignedIn };
-
-                if (!IsBoundToCore(currentWebApiUrl))
-                {
-                    Clear();
-
-                    return new SessionTrade { Outcome = SessionOutcome.AddressChanged };
-                }
-
-                token = _token;
-                generation = _generation;
-            }
-
-            var result = await WebApiClient.SessionAsync(httpClient, currentWebApiUrl, token, cancellationToken);
+            var result = await WebApiClient.SessionAsync(httpClient, currentWebApiUrl, token, cancellationToken).ConfigureAwait(false);
 
             switch (result.Status)
             {
                 case WebApiStatus.Ok when result.Login is { } login:
-                    return await AcceptAsync(httpClient, currentWebApiUrl, generation, login, cancellationToken);
+                    return await AcceptAsync(httpClient, issuerUrl, generation, login, cancellationToken).ConfigureAwait(false);
 
                 case WebApiStatus.SignInEnded:
                     DropIf(generation);
@@ -202,6 +251,8 @@ public sealed class AccountSession
                     return new SessionTrade { Outcome = SessionOutcome.Banned, Result = result };
 
                 case WebApiStatus.TooManyAttempts when result.RetryAfter is not { } wait || wait <= MaxWait:
+                    await SignOutIfDetachedAsync(httpClient, issuerUrl, token, generation, cancellationToken).ConfigureAwait(false);
+
                     return new SessionTrade { Outcome = SessionOutcome.TryLater, Result = result, RetryAfter = result.RetryAfter };
 
                 case WebApiStatus.TooManyAttempts:
@@ -212,16 +263,21 @@ public sealed class AccountSession
 
                 default:
                     // Server down, a lost answer (the old token works again for a minute), or something unexpected.
+                    await SignOutIfDetachedAsync(httpClient, issuerUrl, token, generation, cancellationToken).ConfigureAwait(false);
+
                     return new SessionTrade { Outcome = SessionOutcome.Failed, Result = result };
             }
         }
         finally
         {
-            Volatile.Write(ref _trading, 0);
+            lock (_lock)
+                _tradeDone = null;
+
+            done.SetResult();
         }
     }
 
-    private async Task<SessionTrade> AcceptAsync(HttpClient httpClient, string url, int generation, LoginResponse login, CancellationToken cancellationToken)
+    private async Task<SessionTrade> AcceptAsync(HttpClient httpClient, string issuerUrl, int generation, LoginResponse login, CancellationToken cancellationToken)
     {
         bool stillSignedIn;
 
@@ -252,12 +308,25 @@ public sealed class AccountSession
         {
             // Signed out while the answer was on its way: don't start the game, and don't leave the new token behind.
             if (login.DeviceToken is { } orphan && WebApiClient.IsValidDeviceToken(orphan))
-                await new PendingLogout(url, orphan).SendAsync(httpClient, cancellationToken);
+                await new PendingLogout(issuerUrl, orphan).SendAsync(httpClient, cancellationToken).ConfigureAwait(false);
 
             return new SessionTrade { Outcome = SessionOutcome.NotSignedIn };
         }
 
         return new SessionTrade { Outcome = SessionOutcome.Ready, Session = new GameSession(login.SessionId, login.LaunchArguments) };
+    }
+
+    // The trade came back with nothing, but the player signed out meanwhile (so Detach sent nothing): the token we sent is
+    // still good on the server, so cancel it there.
+    private async Task SignOutIfDetachedAsync(HttpClient httpClient, string issuerUrl, string token, int generation, CancellationToken cancellationToken)
+    {
+        bool detached;
+
+        lock (_lock)
+            detached = _generation != generation;
+
+        if (detached)
+            await new PendingLogout(issuerUrl, token).SendAsync(httpClient, cancellationToken).ConfigureAwait(false);
     }
 
     private void DropIf(int generation)
@@ -270,22 +339,27 @@ public sealed class AccountSession
     }
 
     /// <summary>
-    /// Forgets the account at once and returns what must be told to the server to sign this PC out there, or null when
-    /// there is nothing to send: not signed in, the address changed (the token is not sent anywhere else), or a trade is
-    /// on the wire (it signs out the token it receives, instead of this one being sent twice).
+    /// Forgets the account at once and returns what must be told to the address that issued the token, to sign this PC
+    /// out there. Null when there is nothing to send: not signed in, or a trade is on the wire (it signs out the token
+    /// it receives, instead of this one being sent twice). The token never goes anywhere but its issuer, even when the
+    /// server's address has changed since.
     /// </summary>
-    public PendingLogout? Detach(string currentWebApiUrl)
+    public PendingLogout? Detach()
     {
         lock (_lock)
-        {
-            var token = _token;
-            var url = _issuerUrl;
-            var send = token is not null && url is not null && IsBoundToCore(currentWebApiUrl) && Volatile.Read(ref _trading) == 0;
+            return TakeLogoutCore();
+    }
 
-            Clear();
+    // Callers hold _lock. Forgets the token and returns what to tell its issuer, unless a trade has it on the wire.
+    private PendingLogout? TakeLogoutCore()
+    {
+        var token = _token;
+        var url = _issuerUrl;
+        var send = token is not null && url is not null && _tradeDone is null;
 
-            return send ? new PendingLogout(url!, token!) : null;
-        }
+        Clear();
+
+        return send ? new PendingLogout(url!, token!) : null;
     }
 
     // Callers hold _lock.
@@ -304,6 +378,10 @@ public sealed class AccountSession
         Username = null;
         _generation++;
     }
+
+    /// <summary>True when both are http(s) addresses of the same origin (scheme, host and port).</summary>
+    internal static bool SameOrigin(string? a, string? b)
+        => OriginOf(a) is { } origin && origin == OriginOf(b);
 
     /// <summary>"scheme://host:port", lower case with the port always spelled out, or null for anything but http(s).</summary>
     internal static string? OriginOf(string? url)
@@ -329,12 +407,22 @@ public sealed class PendingLogout
 
     public override string ToString() => nameof(PendingLogout);
 
-    /// <summary>Best effort: the token is already forgotten here, and a token that can't be cancelled expires by itself.</summary>
+    /// <summary>
+    /// Best effort: the token is already forgotten here, and a token that can't be cancelled expires by itself. Only to
+    /// the address that issued it, and only if the transport policy allows that address now (the HTTP client checks it
+    /// again at the request). Give it a client that doesn't follow redirects. Takes at most <see cref="Timeout"/>.
+    /// </summary>
     public async Task<bool> SendAsync(HttpClient httpClient, CancellationToken cancellationToken = default)
     {
+        if (!TransportPolicy.IsAllowed(_url))
+            return false;
+
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(Timeout);
+
         try
         {
-            var result = await WebApiClient.LogoutAsync(httpClient, _url, _token, cancellationToken);
+            var result = await WebApiClient.LogoutAsync(httpClient, _url, _token, limit.Token).ConfigureAwait(false);
 
             return result.Status == WebApiStatus.Ok;
         }
@@ -343,4 +431,7 @@ public sealed class PendingLogout
             return false;
         }
     }
+
+    /// <summary>How long one sign-out may take. Longer than the window the launcher gives itself when it closes.</summary>
+    internal static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
 }

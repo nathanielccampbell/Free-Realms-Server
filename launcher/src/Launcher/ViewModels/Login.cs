@@ -85,14 +85,21 @@ public partial class Login : Popup
     {
         ProgressDescription = App.GetText("Text.Login.Loading");
 
-        using var httpClient = HttpHelper.CreateHttpClient();
+        // Read once: the token this sign-in brings is bound to the address it was asked of, even if a manifest refresh
+        // rewrites the server's address while the request is on its way.
+        var issuingUrl = _server.Info.WebApiUrl;
 
-        // Asks for a device token too, kept in memory so the next Plays need no password. A server that doesn't give
-        // one (a stock server, or one with device tokens off) is signed in to for this launch only, as before.
-        var result = await WebApiClient.LoginAsync(httpClient, _server.Info.WebApiUrl, Username, Password,
-            device: WebApiClient.MemoryDevice, signOutOthers: SignOutOthers);
+        using var loginClient = HttpHelper.CreateHttpClient();
 
-        if (result.Status != WebApiStatus.Ok || result.Login is null)
+        // No redirects for anything that carries a token.
+        using var tokenClient = HttpHelper.CreateHttpClient(followRedirects: false);
+
+        var attempt = await SignInFlow.LoginAndBindAsync(loginClient, tokenClient, _server.Account, issuingUrl,
+            () => _server.Info.WebApiUrl, Username, Password, SignOutOthers);
+
+        var result = attempt.Result;
+
+        if (attempt.Outcome == SignInOutcome.Failed)
         {
             _logger.Warn("Login failed for server '{Name}': {Status} (HTTP {HttpStatus}).", _server.Info.Name, result.Status, (int?)result.HttpStatus);
 
@@ -106,12 +113,19 @@ public partial class Login : Popup
 
         Password = string.Empty;
 
-        // The sign-in is final from here, so the sidebar says so even if the game then fails to start.
-        _server.Account.SignIn(_server.Info.WebApiUrl, Username, result.Login);
+        if (attempt.Outcome == SignInOutcome.AddressChanged || attempt.Login is not { } login)
+        {
+            _logger.Warn("The sign-in address of server '{Name}' changed during the sign-in: no sign-in kept.", _server.Info.Name);
 
+            App.AddNotification(App.GetText("Text.Session.AddressChanged"), true);
+
+            return false;
+        }
+
+        // The sign-in is final from here, so the sidebar says so even if the game then fails to start.
         SaveRememberedUsername(_server.Account.Username ?? Username);
 
-        await _server.LaunchClientAsync(result.Login.SessionId, result.Login.LaunchArguments);
+        await _server.LaunchClientAsync(login.SessionId, login.LaunchArguments);
 
         return true;
     }
