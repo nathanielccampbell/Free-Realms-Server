@@ -32,9 +32,13 @@ public partial class DeleteServer : Popup
     /// <summary>The confirm button names what it deletes (HANDOFF section 7).</summary>
     public string ConfirmLabel { get; }
 
-    public DeleteServer(ServerInfo info)
+    // Signed out of before the server goes, so the sign-in doesn't linger on the server.
+    private readonly Server? _server;
+
+    public DeleteServer(ServerInfo info, Server? server = null)
     {
         Info = info;
+        _server = server;
 
         var megabytes = Math.Round(FolderSize(Path.Combine(Constants.SavePath, Info.SavePath)) / (1024d * 1024d))
             .ToString("N0", System.Globalization.CultureInfo.CurrentCulture);
@@ -81,6 +85,10 @@ public partial class DeleteServer : Popup
 
     private async Task<bool> OnDeleteServerAsync()
     {
+        // Best effort and bounded (the HTTP client's timeout): the sign-in expires by itself if the server can't be reached.
+        if (_server is not null)
+            await _server.SignOutAsync();
+
         try
         {
             // Delete the server's directory and all its contents from the file system.

@@ -156,6 +156,35 @@ public partial class Main : ObservableObject
             App.AddNotification("Unable to open logs directory.", true);
     }
 
+    /// <summary>
+    /// Signs out of every server, for when the launcher closes: a sign-in kept in memory counts towards the server's
+    /// limit of PCs for up to 12 hours, so it is cancelled rather than abandoned. Best effort and bounded: the player
+    /// is closing the window, so a slow or unreachable server must not hold it open (the sign-in expires by itself).
+    /// </summary>
+    public void SignOutAllOnExit(TimeSpan limit)
+    {
+        var pending = Servers.Select(server => server.DetachAccount()).OfType<PendingLogout>().ToList();
+
+        if (pending.Count == 0)
+            return;
+
+        try
+        {
+            // On the thread pool, so a wait here can't be blocked by the UI thread that is waiting.
+            Task.Run(async () =>
+            {
+                using var cancellation = new System.Threading.CancellationTokenSource(limit);
+                using var httpClient = HttpHelper.CreateHttpClient(followRedirects: false);
+
+                await Task.WhenAll(pending.Select(p => p.SendAsync(httpClient, cancellation.Token)));
+            }).Wait(limit + TimeSpan.FromSeconds(1));
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn(ex, "Signing out on exit failed.");
+        }
+    }
+
     [RelayCommand]
     public void DeleteServer()
     {
@@ -169,7 +198,7 @@ public partial class Main : ObservableObject
         }
 
         // Show a confirmation dialog before deleting
-        App.ShowPopup(new DeleteServer(ActiveServer.Info));
+        App.ShowPopup(new DeleteServer(ActiveServer.Info, ActiveServer));
     }
 
     public void OnReceiveNotification(Notification notification)

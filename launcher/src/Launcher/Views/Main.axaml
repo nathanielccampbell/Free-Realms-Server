@@ -152,9 +152,10 @@
         </DockPanel>
 
         <!--
-          Account block, pinned to the bottom, for the selected server (accounts belong to a server). The launcher keeps
-          no signed-in state yet (project-notes/launcher-saved-login-tasks.md, task B): it shows the remembered username,
-          if any, and signing in happens at Play.
+          Account block, pinned to the bottom, for the selected server (accounts belong to a server). Three states: signed
+          in (the launcher holds a device token from the server, in memory only: project-notes/launcher-saved-login-tasks.md,
+          task B), a remembered username, or neither. A server with no device tokens is never "signed in": it shows the
+          remembered username, and signing in happens at Play.
         -->
         <Border Grid.Row="3"
                 Margin="0,28,0,0"
@@ -173,25 +174,56 @@
               <Panel>
                 <Viewbox Width="20"
                          Height="20"
-                         IsVisible="{Binding !ActiveServer.HasRememberedUsername, FallbackValue=True}">
+                         IsVisible="{Binding ActiveServer.ShowNotSignedIn, FallbackValue=True}">
                   <Path Classes="lodge-stroke"
                         Data="{StaticResource Icons.Lodge.Person}"
                         Stroke="{StaticResource Color.Text.Label}" />
                 </Viewbox>
                 <!-- A remembered name isn't a signed-in account, so its initial stays muted (gold means signed in) -->
                 <TextBlock HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
                            FontSize="17"
                            FontWeight="Bold"
                            Foreground="{StaticResource Color.Text.Secondary}"
-                           IsVisible="{Binding ActiveServer.HasRememberedUsername, FallbackValue=False}"
+                           IsVisible="{Binding ActiveServer.ShowRemembered, FallbackValue=False}"
                            Text="{Binding ActiveServer.AccountInitial, FallbackValue=''}" />
+                <!-- Signed in: a gold circle with the first letter -->
+                <Border Margin="-1"
+                        Background="{StaticResource Color.Accent}"
+                        CornerRadius="20"
+                        IsVisible="{Binding ActiveServer.ShowSignedIn, FallbackValue=False}">
+                  <TextBlock HorizontalAlignment="Center"
+                             VerticalAlignment="Center"
+                             FontSize="17"
+                             FontWeight="Bold"
+                             Foreground="{StaticResource Color.OnAccent}"
+                             Text="{Binding ActiveServer.AccountInitial, FallbackValue=''}" />
+                </Border>
               </Panel>
             </Border>
+
+            <!-- Signed in: the name, from the server, and Sign out -->
+            <StackPanel Grid.Column="1"
+                        VerticalAlignment="Center"
+                        IsVisible="{Binding ActiveServer.ShowSignedIn, FallbackValue=False}"
+                        Spacing="2">
+              <TextBlock FontSize="15"
+                         FontWeight="Bold"
+                         Foreground="{StaticResource Color.Text.Primary}"
+                         Text="{Binding ActiveServer.AccountName, FallbackValue=''}"
+                         TextTrimming="CharacterEllipsis"
+                         ToolTip.Tip="{Binding ActiveServer.AccountName, FallbackValue=''}" />
+              <Button Classes="lodge-link"
+                      Command="{Binding ActiveServer.SignOutCommand, FallbackValue={x:Null}}"
+                      ToolTip.Tip="{StaticResource Text.Lodge.SignOut.Tooltip}">
+                <TextBlock Text="{StaticResource Text.Lodge.SignOut}" />
+              </Button>
+            </StackPanel>
 
             <!-- Nothing remembered: Not signed in, Sign in and Register -->
             <StackPanel Grid.Column="1"
                         VerticalAlignment="Center"
-                        IsVisible="{Binding !ActiveServer.HasRememberedUsername, FallbackValue=True}"
+                        IsVisible="{Binding ActiveServer.ShowNotSignedIn, FallbackValue=True}"
                         Spacing="2">
               <TextBlock FontSize="15"
                          Foreground="{StaticResource Color.Text.Primary}"
@@ -212,7 +244,7 @@
             <!-- A remembered username: the name, Sign in and Forget -->
             <StackPanel Grid.Column="1"
                         VerticalAlignment="Center"
-                        IsVisible="{Binding ActiveServer.HasRememberedUsername, FallbackValue=False}"
+                        IsVisible="{Binding ActiveServer.ShowRemembered, FallbackValue=False}"
                         Spacing="2">
               <TextBlock FontSize="15"
                          FontWeight="Bold"

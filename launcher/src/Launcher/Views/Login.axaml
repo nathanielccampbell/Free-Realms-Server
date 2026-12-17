@@ -19,6 +19,12 @@
                IsVisible="{Binding Warning, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                Text="{Binding Warning, Mode=OneWay}" />
 
+    <!-- Why the dialog opened, when the player didn't open it by signing in (for example "Your sign-in on this PC ended") -->
+    <TextBlock Classes="lodge-dialog-note"
+               IsVisible="{Binding Notice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+               Text="{Binding Notice, Mode=OneWay}"
+               TextWrapping="Wrap" />
+
     <StackPanel Spacing="6">
       <TextBlock x:Name="UsernameLabel"
                  Classes="lodge-field-label"
@@ -40,10 +46,17 @@
                Text="{Binding Password, Mode=TwoWay}" />
     </StackPanel>
 
-    <!-- Remembers the username only; the password is never stored -->
-    <CheckBox Classes="lodge-check"
-              Content="{StaticResource Text.Login.RememberUsername}"
-              IsChecked="{Binding RememberUsername}" />
+    <StackPanel>
+      <!-- Remembers the username only; the password is never stored -->
+      <CheckBox Classes="lodge-check"
+                Content="{StaticResource Text.Login.RememberUsername}"
+                IsChecked="{Binding RememberUsername}" />
+
+      <!-- Ends every other sign-in of the account, for a PC that is lost or shared. Unticked every time -->
+      <CheckBox Classes="lodge-check"
+                Content="{StaticResource Text.Login.SignOutOthers}"
+                IsChecked="{Binding SignOutOthers}" />
+    </StackPanel>
 
     <Button HorizontalAlignment="Stretch"
             Classes="lodge-dialog-primary"
