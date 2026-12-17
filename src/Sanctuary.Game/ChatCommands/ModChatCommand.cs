@@ -159,15 +159,47 @@ public class ModChatCommand : IChatCommand
             .ExecuteUpdate(user => user
                 .SetProperty(u => u.LockedUntil, lockedUntil));
 
+        var signOutError = TryRevokeDeviceTokens(dbContext, targetUserId);
+
         if (_zoneManager.TryGetPlayer(targetName, out var targetPlayer))
             targetPlayer.Disconnect();
 
-        LogAction(invoker, "Ban", targetName, banUntilTime is null ? "Permanent" : $"Until: {banUntilTime:u}");
+        LogAction(invoker, "Ban", targetName, (banUntilTime is null ? "Permanent" : $"Until: {banUntilTime:u}")
+            + (signOutError is null ? string.Empty : $", saved sign-ins NOT revoked ({signOutError})"));
+
+        if (signOutError is not null)
+            ChatHelper.SendSystemMessage(invoker, "The ban is set, but signing them out of their saved PCs failed. Tell an admin.");
 
         ChatHelper.SendSystemMessage(invoker, banUntilTime is null
             ? $"{targetName} has been banned permanently."
             : $"{targetName} has been banned until {banUntilTime:u}.");
         return true;
+    }
+
+    /// <summary>
+    /// A banned account is signed out of every PC, so that a saved sign-in (a device token) doesn't work again by itself
+    /// when the ban ends or is lifted: the player types the password again. The ban stands whatever happens here. Null,
+    /// or the kind of error the sign-out failed with (tried twice: it can lose a deadlock to a sign-in in flight).
+    /// </summary>
+    private static string? TryRevokeDeviceTokens(DatabaseContext dbContext, ulong userId)
+    {
+        string? error = null;
+
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            try
+            {
+                DeviceTokenRevocation.RevokeAll(dbContext, userId, DateTime.UtcNow);
+                return null;
+            }
+            catch (Exception exception)
+            {
+                // Said to the staff member and written to the audit log by the caller.
+                error = exception.GetType().Name;
+            }
+        }
+
+        return error;
     }
 
     private bool Unban(Player invoker, string[] args)

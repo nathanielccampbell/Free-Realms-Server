@@ -53,6 +53,16 @@ builder.Services.AddOptionsWithValidateOnStart<WebAPIOptions>()
         "WebAPI:PortraitUploadUrl must be an absolute http(s) URL with no query string, for example https://play.example.com/image.")
     .Validate(x => x.TrustedProxies.TrueForAll(p => IPAddress.TryParse(p, out _) || System.Net.IPNetwork.TryParse(p, out _)),
         "WebAPI:TrustedProxies must hold IP addresses or CIDR ranges.")
+    .Validate(x => x.DeviceTokens is { MaxPerAccount: >= 1 } tokens
+            && tokens.MemoryLifetime > TimeSpan.Zero
+            && tokens.SavedIdleLifetime > TimeSpan.Zero
+            && tokens.SavedAbsoluteLifetime > TimeSpan.Zero
+            && tokens.RetryWindow >= TimeSpan.Zero
+            && tokens.ReplacedRetention > TimeSpan.Zero
+            && tokens.ReplacedRetention >= tokens.RetryWindow
+            && tokens.ReplacedRetention <= TimeSpan.FromDays(365)
+            && tokens.MaxFamilyTokens >= 2,
+        "WebAPI:DeviceTokens needs lifetimes above zero, MaxPerAccount of at least 1, a RetryWindow of zero or more, a ReplacedRetention above zero, no shorter than RetryWindow and at most 365 days, and MaxFamilyTokens of at least 2. To turn device tokens off, set Enabled to false.")
     .ValidateOnStart();
 
 var webAPIOptions = builder.Configuration.GetSection(WebAPIOptions.Section).Get<WebAPIOptions>() ?? new WebAPIOptions();
@@ -85,6 +95,8 @@ builder.Services.Configure<ForwardedHeadersOptions>(builder.Configuration.GetSec
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<LoginThrottle>();
 builder.Services.AddSingleton<PortraitUploadTokens>();
+builder.Services.AddSingleton<DeviceTokenStore>();
+builder.Services.AddHostedService<DeviceTokenPurgeService>();
 builder.Services.AddSingleton<ServerStatusProbe>();
 builder.Services.AddWebAPIRateLimiting(webAPIOptions.RateLimits);
 
@@ -100,7 +112,7 @@ builder.Logging.SetMinimumLevel(LogLevel.Debug);
 
 builder.Services.AddHttpLogging(logging =>
 {
-    // Bodies carry passwords and session IDs, so they are never logged.
+    // Bodies carry passwords, session IDs and device tokens, so they are never logged.
     logging.LoggingFields = HttpLoggingFields.All & ~(HttpLoggingFields.RequestBody | HttpLoggingFields.ResponseBody);
 });
 
@@ -139,6 +151,7 @@ app.UseForwardedHeaders();
 app.UseRateLimiter();
 
 app.MapAuthEndpoints();
+app.MapDeviceTokenEndpoints();
 app.MapPortraitEndpoints();
 app.MapStatusEndpoints();
 
