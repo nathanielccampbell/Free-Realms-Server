@@ -487,6 +487,10 @@ public partial class Server : ObservableObject
     [RelayCommand]
     private void Register() => App.ShowPopup(new Register(this));
 
+    /// <summary>The sidebar's Change password. Needs no game files, so unlike Sign in it doesn't go through Play.</summary>
+    [RelayCommand]
+    private void ChangePassword() => App.ShowPopup(new ChangePassword(Info));
+
     /// <summary>Forgets the remembered username (the Login popup's "Remember Username", unticked).</summary>
     [RelayCommand]
     private void ForgetUsername()

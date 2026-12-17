@@ -30,8 +30,8 @@ public partial class Register : Popup
     [NotifyDataErrorInfo]
     [Required(ErrorMessage = "Password is required.")]
     [NotifyPropertyChangedFor(nameof(ConfirmPassword))]
-    [StringLength(100, MinimumLength = 6, ErrorMessage = "Password must be between 6 and 100 characters long.")]
-    [RegularExpression(@"^[\x00-\x7F]+$", ErrorMessage = "Password can only contain ASCII characters.")]
+    [StringLength(PasswordRules.MaxLength, MinimumLength = PasswordRules.MinLength, ErrorMessage = PasswordRules.LengthMessage)]
+    [RegularExpression(PasswordRules.AsciiPattern, ErrorMessage = PasswordRules.AsciiMessage)]
     private string password = string.Empty;
 
     [Required]

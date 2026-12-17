@@ -43,8 +43,8 @@ public sealed class WebApiResult
 }
 
 /// <summary>
-/// Calls WebAPI's <c>/register</c> and <c>/login</c> as described in docs/webapi.md ("Contract for the launcher").
-/// Nothing here retries: WebAPI counts every failed login towards a lockout.
+/// Calls WebAPI's <c>/register</c>, <c>/login</c> and <c>/password</c> as described in docs/webapi.md ("Contract for the
+/// launcher"). Nothing here retries: WebAPI counts every failed login, and every wrong old password, towards a lockout.
 /// </summary>
 public static class WebApiClient
 {
@@ -54,7 +54,16 @@ public static class WebApiClient
     public static Task<WebApiResult> RegisterAsync(HttpClient httpClient, string webApiUrl, string username, string password, CancellationToken cancellationToken = default)
         => PostAsync(httpClient, webApiUrl, "register", new RegisterRequest { Username = username, Password = password }, isLogin: false, cancellationToken);
 
-    private static async Task<WebApiResult> PostAsync<T>(HttpClient httpClient, string webApiUrl, string path, T body, bool isLogin, CancellationToken cancellationToken)
+    /// <summary>
+    /// <c>POST /password</c>. Neither password is kept or logged here. The answer is <see cref="WebApiStatus.Ok"/> (204),
+    /// <see cref="WebApiStatus.WrongCredentials"/> (the username or the old password is wrong), <see cref="WebApiStatus.Banned"/>,
+    /// <see cref="WebApiStatus.Invalid"/> (the new password breaks a rule), <see cref="WebApiStatus.TooManyAttempts"/>
+    /// or <see cref="WebApiStatus.ServerDown"/>.
+    /// </summary>
+    public static Task<WebApiResult> ChangePasswordAsync(HttpClient httpClient, string webApiUrl, string username, string oldPassword, string newPassword, CancellationToken cancellationToken = default)
+        => PostAsync(httpClient, webApiUrl, "password", new ChangePasswordRequest { Username = username, OldPassword = oldPassword, NewPassword = newPassword }, isLogin: false, cancellationToken, isPasswordChange: true);
+
+    private static async Task<WebApiResult> PostAsync<T>(HttpClient httpClient, string webApiUrl, string path, T body, bool isLogin, CancellationToken cancellationToken, bool isPasswordChange = false)
     {
         try
         {
@@ -62,7 +71,7 @@ public static class WebApiClient
 
             using var response = await httpClient.PostAsJsonAsync(uri, body, cancellationToken);
 
-            return await ReadAsync(response, isLogin, DateTimeOffset.UtcNow, cancellationToken);
+            return await ReadAsync(response, isLogin, DateTimeOffset.UtcNow, cancellationToken, isPasswordChange);
         }
         catch (InsecureTransportException)
         {
@@ -79,7 +88,7 @@ public static class WebApiClient
         }
     }
 
-    internal static async Task<WebApiResult> ReadAsync(HttpResponseMessage response, bool isLogin, DateTimeOffset now, CancellationToken cancellationToken = default)
+    internal static async Task<WebApiResult> ReadAsync(HttpResponseMessage response, bool isLogin, DateTimeOffset now, CancellationToken cancellationToken = default, bool isPasswordChange = false)
     {
         var httpStatus = response.StatusCode;
 
@@ -105,6 +114,10 @@ public static class WebApiClient
             case HttpStatusCode.OK:
                 return new WebApiResult { Status = WebApiStatus.Ok, HttpStatus = httpStatus };
 
+            // The password was changed (and the account signed out everywhere); there is no body.
+            case HttpStatusCode.NoContent when isPasswordChange:
+                return new WebApiResult { Status = WebApiStatus.Ok, HttpStatus = httpStatus };
+
             case HttpStatusCode.BadRequest:
             case HttpStatusCode.RequestEntityTooLarge:
                 return new WebApiResult
@@ -114,13 +127,13 @@ public static class WebApiClient
                     HttpStatus = httpStatus
                 };
 
-            case HttpStatusCode.Unauthorized when isLogin:
+            case HttpStatusCode.Unauthorized when isLogin || isPasswordChange:
                 return new WebApiResult { Status = WebApiStatus.WrongCredentials, HttpStatus = httpStatus };
 
-            case HttpStatusCode.Forbidden when isLogin:
+            case HttpStatusCode.Forbidden when isLogin || isPasswordChange:
                 return new WebApiResult { Status = WebApiStatus.Banned, HttpStatus = httpStatus };
 
-            case HttpStatusCode.Conflict when !isLogin:
+            case HttpStatusCode.Conflict when !isLogin && !isPasswordChange:
                 return new WebApiResult { Status = WebApiStatus.NameTaken, HttpStatus = httpStatus };
 
             case HttpStatusCode.TooManyRequests:
