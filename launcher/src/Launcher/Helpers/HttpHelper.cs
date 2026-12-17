@@ -21,13 +21,17 @@ namespace Launcher.Helpers;
 public static class HttpHelper
 {
     private static readonly Logger _logger = LogManager.GetCurrentClassLogger();
-    private static readonly HttpClient _httpClient = CreateHttpClient();
-    private static readonly HttpClient _downloadHttpClient = CreateDownloadHttpClient();
+    // Created on first use, not when the class loads: the clients read the launcher's version and settings, which the
+    // tests of CreateHandler (no redirects for device tokens) don't have.
+    private static readonly Lazy<HttpClient> _lazyHttpClient = new(() => CreateHttpClient());
+    private static readonly Lazy<HttpClient> _lazyDownloadHttpClient = new(CreateDownloadHttpClient);
     private static readonly TimeSpan _connectionAttemptDelay = TimeSpan.FromMilliseconds(150);
 
     public static string UserAgent => $"{Constants.Id} v{App.CurrentVersion}";
 
-    public static HttpClient DownloadHttpClient => _downloadHttpClient;
+    private static HttpClient _httpClient => _lazyHttpClient.Value;
+
+    public static HttpClient DownloadHttpClient => _lazyDownloadHttpClient.Value;
 
     /// <summary>
     /// For <see cref="AssetPrecache"/> only: the asset server is plain HTTP (the game can't do HTTPS), so this client
@@ -52,13 +56,13 @@ public static class HttpHelper
         return httpClient;
     });
 
-    public static HttpClient CreateHttpClient()
+    /// <param name="followRedirects">
+    /// False for the calls that carry a device token: a 307 or 308 would send the same body, token included, to
+    /// wherever the answer points, and the token goes only to the address that issued it.
+    /// </param>
+    public static HttpClient CreateHttpClient(bool followRedirects = true)
     {
-        var httpClient = new HttpClient(new HttpLoggingHandler(new TransportPolicyHandler(new SocketsHttpHandler()
-        {
-            AllowAutoRedirect = true,
-            ConnectCallback = HappyEyeballsConnectAsync
-        })));
+        var httpClient = new HttpClient(CreateHandler(followRedirects));
 
         httpClient.Timeout = TimeSpan.FromSeconds(10);
 
@@ -66,6 +70,14 @@ public static class HttpHelper
 
         return httpClient;
     }
+
+    /// <summary>The launcher's handler chain: logged (method and URL only), HTTPS outside the local network, redirects optional.</summary>
+    internal static HttpMessageHandler CreateHandler(bool followRedirects)
+        => new HttpLoggingHandler(new TransportPolicyHandler(new SocketsHttpHandler()
+        {
+            AllowAutoRedirect = followRedirects,
+            ConnectCallback = HappyEyeballsConnectAsync
+        }));
 
     private static HttpClient CreateDownloadHttpClient()
     {

@@ -19,6 +19,9 @@ namespace Launcher.ViewModels;
 public partial class ChangePassword : Popup
 {
     private readonly ServerInfo _info;
+
+    // Told the account's name once its password changed: the server signed it out on every PC, this one included.
+    private readonly System.Action<string>? _onChanged;
     private readonly Logger _logger = LogManager.GetCurrentClassLogger();
 
     [ObservableProperty]
@@ -57,14 +60,15 @@ public partial class ChangePassword : Popup
 
     public override string? Subtitle => App.GetText("Text.Lodge.ChangePassword.Subtitle", _info.Name);
 
-    public ChangePassword(ServerInfo info)
+    public ChangePassword(ServerInfo info, string? signedInName = null, System.Action<string>? onChanged = null)
     {
         _info = info;
+        _onChanged = onChanged;
 
         AddSecureWarning();
 
-        // The name the Sign in dialog remembered, if any; it can be changed here.
-        Username = info.RememberUsername ? info.Username ?? string.Empty : string.Empty;
+        // The account this PC is signed in to, else the name the Sign in dialog remembered, if any; it can be changed here.
+        Username = signedInName ?? (info.RememberUsername ? info.Username ?? string.Empty : string.Empty);
     }
 
     public static ValidationResult? ValidateConfirmPassword(string confirmPassword, ValidationContext context)
@@ -111,6 +115,8 @@ public partial class ChangePassword : Popup
 
             return false;
         }
+
+        _onChanged?.Invoke(Username);
 
         ClearPasswords();
 

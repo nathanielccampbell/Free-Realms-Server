@@ -43,6 +43,12 @@ DefaultServerUrl=http://192.168.1.20:8080 ./build_linux-x64.sh 1.0.0
    `launchArguments`, passed through unchanged. **Register** posts to `<WebApiUrl>/register`. Both follow the
    contract in [docs/webapi.md](../docs/webapi.md): every status code has its own message, a `429` shows how long
    to wait from `Retry-After`, and nothing is ever retried automatically.
+5. **Staying signed in until the launcher closes.** Login also asks for `"device": "memory"`. A server with device
+   tokens answers with a `deviceToken`, which the launcher keeps in memory (never on disk) together with the address
+   that issued it. The next **Play** posts `{"deviceToken"}` to `<WebApiUrl>/session` and starts the game with no
+   password prompt, keeping the new token the answer carries. **Sign out**, removing the server and closing the
+   launcher post it to `<WebApiUrl>/logout` (best effort, a few seconds at most). A server that answers with no
+   `deviceToken` (a stock server, or one with device tokens off) is used as before: the password at every Play.
 
 What the server must host for this is in [server/README.md](server/README.md).
 
@@ -51,6 +57,16 @@ What the server must host for this is in [server/README.md](server/README.md).
 - **Passwords are never stored.** The password is held in memory for one request and cleared. Only the username
   is remembered, and only if the player ticks "Remember Username". The session id isn't stored either: it goes
   straight to the game's command line and works once, within 5 minutes.
+- **The device token is a credential, held in memory only.** It is sent only in the JSON body of `/session` and
+  `/logout`, only over HTTPS (plain HTTP only to this machine or the local network, for a test server), and only to the
+  origin (scheme, host and port) that issued it. The server's manifest can rewrite `WebApiUrl` on any refresh, so
+  the origin is compared at every use and on every refresh, and the token is bound to the address the sign-in was
+  sent to (read once, before the request, so a refresh during the sign-in can't move it). If the origin changed, the
+  token is dropped, never sent to the new address, and the player is told; the address that issued it is sent a
+  best-effort `/logout` so the token doesn't linger there. A token the launcher won't hold (an address it may not
+  carry one for) is dropped the same way. Closing the launcher also waits, within its few seconds, for a Play that is
+  on the wire and signs out the token that comes back. Those requests don't follow redirects. The token never reaches the command line, a log,
+  a toast or `Launcher.xml`, and one token is never sent by two requests at once.
 - **HTTPS outside the local network.** Every request the launcher makes to a game server (server manifest, login,
   register, game files) must be `https://`, unless the host is this machine or a private network address
   (`10/8`, `172.16/12`, `192.168/16`, link-local, IPv6 unique-local, or a `.local` name). Anything else is refused

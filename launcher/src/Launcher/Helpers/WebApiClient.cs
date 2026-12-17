@@ -21,6 +21,13 @@ public enum WebApiStatus
     NameTaken,
     TooManyAttempts,
     ServerDown,
+
+    /// <summary>
+    /// <c>/session</c> refused the device token (401, or 404 when the server has turned device tokens off): it is
+    /// unknown, expired, signed out or was reused. Not a failed login, and it doesn't count towards a lockout.
+    /// </summary>
+    SignInEnded,
+
     Insecure,
     Unexpected
 }
@@ -42,17 +49,36 @@ public sealed class WebApiResult
     public HttpStatusCode? HttpStatus { get; init; }
 }
 
+/// <summary>Which WebAPI call an answer belongs to: the same status code means different things for each.</summary>
+internal enum WebApiCall
+{
+    Register,
+    Login,
+    Session,
+    Logout,
+    Password
+}
+
 /// <summary>
-/// Calls WebAPI's <c>/register</c>, <c>/login</c> and <c>/password</c> as described in docs/webapi.md ("Contract for the
-/// launcher"). Nothing here retries: WebAPI counts every failed login, and every wrong old password, towards a lockout.
+/// Calls WebAPI's <c>/register</c>, <c>/login</c>, <c>/password</c>, <c>/session</c> and <c>/logout</c> as described in
+/// docs/webapi.md ("Contract for the launcher"). Nothing here retries: WebAPI counts every failed login, and every wrong
+/// old password, towards a lockout, and a device token must never be sent twice at once.
 /// </summary>
 public static class WebApiClient
 {
-    public static Task<WebApiResult> LoginAsync(HttpClient httpClient, string webApiUrl, string username, string password, CancellationToken cancellationToken = default)
-        => PostAsync(httpClient, webApiUrl, "login", new LoginRequest { Username = username, Password = password }, isLogin: true, cancellationToken);
+    /// <summary>The <c>device</c> value for a token kept in memory until the launcher closes.</summary>
+    public const string MemoryDevice = "memory";
+
+    /// <summary>
+    /// <paramref name="device"/> is <see cref="MemoryDevice"/> to ask for a device token as well; null asks for nothing
+    /// and is answered exactly as before device tokens existed.
+    /// </summary>
+    public static Task<WebApiResult> LoginAsync(HttpClient httpClient, string webApiUrl, string username, string password,
+        CancellationToken cancellationToken = default, string? device = null, bool signOutOthers = false)
+        => PostAsync(httpClient, webApiUrl, "login", new LoginRequest { Username = username, Password = password, Device = device, SignOutOthers = signOutOthers }, WebApiCall.Login, cancellationToken);
 
     public static Task<WebApiResult> RegisterAsync(HttpClient httpClient, string webApiUrl, string username, string password, CancellationToken cancellationToken = default)
-        => PostAsync(httpClient, webApiUrl, "register", new RegisterRequest { Username = username, Password = password }, isLogin: false, cancellationToken);
+        => PostAsync(httpClient, webApiUrl, "register", new RegisterRequest { Username = username, Password = password }, WebApiCall.Register, cancellationToken);
 
     /// <summary>
     /// <c>POST /password</c>. Neither password is kept or logged here. The answer is <see cref="WebApiStatus.Ok"/> (204),
@@ -61,9 +87,55 @@ public static class WebApiClient
     /// or <see cref="WebApiStatus.ServerDown"/>.
     /// </summary>
     public static Task<WebApiResult> ChangePasswordAsync(HttpClient httpClient, string webApiUrl, string username, string oldPassword, string newPassword, CancellationToken cancellationToken = default)
-        => PostAsync(httpClient, webApiUrl, "password", new ChangePasswordRequest { Username = username, OldPassword = oldPassword, NewPassword = newPassword }, isLogin: false, cancellationToken, isPasswordChange: true);
+        => PostAsync(httpClient, webApiUrl, "password", new ChangePasswordRequest { Username = username, OldPassword = oldPassword, NewPassword = newPassword }, WebApiCall.Password, cancellationToken);
 
-    private static async Task<WebApiResult> PostAsync<T>(HttpClient httpClient, string webApiUrl, string path, T body, bool isLogin, CancellationToken cancellationToken, bool isPasswordChange = false)
+    /// <summary>
+    /// Trades a device token for a game session and a new token. The caller (<see cref="AccountSession"/>) has already
+    /// checked that <paramref name="webApiUrl"/> is the address that issued the token.
+    /// </summary>
+    internal static Task<WebApiResult> SessionAsync(HttpClient httpClient, string webApiUrl, string deviceToken, CancellationToken cancellationToken = default)
+        => PostAsync(httpClient, webApiUrl, "session", new DeviceTokenRequest { DeviceToken = deviceToken }, WebApiCall.Session, cancellationToken);
+
+    /// <summary>Signs this PC out. The server always answers 200; the caller doesn't need the answer.</summary>
+    internal static Task<WebApiResult> LogoutAsync(HttpClient httpClient, string webApiUrl, string deviceToken, CancellationToken cancellationToken = default)
+        => PostAsync(httpClient, webApiUrl, "logout", new DeviceTokenRequest { DeviceToken = deviceToken }, WebApiCall.Logout, cancellationToken);
+
+    /// <summary>A device token is at most 64 characters of <c>A-Z a-z 0-9 - _</c> (docs/webapi.md). Anything else is ignored.</summary>
+    public static bool IsValidDeviceToken(string? token)
+    {
+        if (string.IsNullOrEmpty(token) || token.Length > MaxDeviceTokenLength)
+            return false;
+
+        foreach (var c in token)
+        {
+            if (!(c is >= 'A' and <= 'Z' or >= 'a' and <= 'z' or >= '0' and <= '9' or '-' or '_'))
+                return false;
+        }
+
+        return true;
+    }
+
+    private const int MaxDeviceTokenLength = 64;
+
+    /// <summary>
+    /// The name the server says the account has. It is shown in the sidebar, so a hostile server doesn't get to put
+    /// anything but a plain name there (the server allows <c>a-z A-Z 0-9 _ .</c>, 3 to 50 characters).
+    /// </summary>
+    public static bool IsValidAccountName(string? name)
+    {
+        if (string.IsNullOrEmpty(name) || name.Length > 50)
+            return false;
+
+        foreach (var c in name)
+        {
+            if (!(c is >= 'A' and <= 'Z' or >= 'a' and <= 'z' or >= '0' and <= '9' or '_' or '.'))
+                return false;
+        }
+
+        return true;
+    }
+
+    private static async Task<WebApiResult> PostAsync<T>(HttpClient httpClient, string webApiUrl, string path, T body, WebApiCall call, CancellationToken cancellationToken)
     {
         try
         {
@@ -71,7 +143,7 @@ public static class WebApiClient
 
             using var response = await httpClient.PostAsJsonAsync(uri, body, cancellationToken);
 
-            return await ReadAsync(response, isLogin, DateTimeOffset.UtcNow, cancellationToken, isPasswordChange);
+            return await ReadAsync(response, call, DateTimeOffset.UtcNow, cancellationToken);
         }
         catch (InsecureTransportException)
         {
@@ -88,13 +160,15 @@ public static class WebApiClient
         }
     }
 
-    internal static async Task<WebApiResult> ReadAsync(HttpResponseMessage response, bool isLogin, DateTimeOffset now, CancellationToken cancellationToken = default, bool isPasswordChange = false)
+    internal static async Task<WebApiResult> ReadAsync(HttpResponseMessage response, WebApiCall call, DateTimeOffset now, CancellationToken cancellationToken = default)
     {
         var httpStatus = response.StatusCode;
+        var isLogin = call == WebApiCall.Login;
+        var isPasswordChange = call == WebApiCall.Password;
 
         switch (httpStatus)
         {
-            case HttpStatusCode.OK when isLogin:
+            case HttpStatusCode.OK when call is WebApiCall.Login or WebApiCall.Session:
                 LoginResponse? login;
 
                 try
@@ -108,6 +182,14 @@ public static class WebApiClient
 
                 if (login is null || string.IsNullOrEmpty(login.SessionId))
                     return new WebApiResult { Status = WebApiStatus.Unexpected, HttpStatus = httpStatus };
+
+                // What a server sends back is data: a token or a name that doesn't look right is treated as not sent,
+                // so a server that sends junk is just one without device tokens.
+                if (!IsValidDeviceToken(login.DeviceToken))
+                    login.DeviceToken = null;
+
+                if (!IsValidAccountName(login.Username))
+                    login.Username = null;
 
                 return new WebApiResult { Status = WebApiStatus.Ok, Login = login, HttpStatus = httpStatus };
 
@@ -131,10 +213,14 @@ public static class WebApiClient
             case HttpStatusCode.Unauthorized when isLogin || isPasswordChange:
                 return new WebApiResult { Status = WebApiStatus.WrongCredentials, HttpStatus = httpStatus };
 
-            case HttpStatusCode.Forbidden when isLogin || isPasswordChange:
+            // 401, or 404 (device tokens turned off on that server): the token is no good, but nobody typed a password.
+            case HttpStatusCode.Unauthorized or HttpStatusCode.NotFound when call == WebApiCall.Session:
+                return new WebApiResult { Status = WebApiStatus.SignInEnded, HttpStatus = httpStatus };
+
+            case HttpStatusCode.Forbidden when call is WebApiCall.Login or WebApiCall.Session or WebApiCall.Password:
                 return new WebApiResult { Status = WebApiStatus.Banned, HttpStatus = httpStatus };
 
-            case HttpStatusCode.Conflict when !isLogin && !isPasswordChange:
+            case HttpStatusCode.Conflict when call == WebApiCall.Register:
                 return new WebApiResult { Status = WebApiStatus.NameTaken, HttpStatus = httpStatus };
 
             case HttpStatusCode.TooManyRequests:
