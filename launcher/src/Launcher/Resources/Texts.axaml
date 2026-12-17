@@ -70,6 +70,15 @@
   <x:String x:Key="Text.Lodge.Register.Title" xml:space="preserve">Create an account</x:String>
   <x:String x:Key="Text.Lodge.Register.Subtitle" xml:space="preserve">This account is for {0} only.</x:String>
   <x:String x:Key="Text.Lodge.CreateAccount" xml:space="preserve">Create account</x:String>
+  <x:String x:Key="Text.Lodge.ChangePassword" xml:space="preserve">Change password</x:String>
+  <x:String x:Key="Text.Lodge.ChangePassword.Tooltip" xml:space="preserve">Choose a new password. This signs you out on every PC.</x:String>
+  <x:String x:Key="Text.Lodge.ChangePassword.Title" xml:space="preserve">Change password</x:String>
+  <x:String x:Key="Text.Lodge.ChangePassword.Subtitle" xml:space="preserve">For your account on {0}.</x:String>
+  <x:String x:Key="Text.Lodge.ChangePassword.Note" xml:space="preserve">This signs your account out on every PC, this one included. Sign in again with the new password.</x:String>
+  <x:String x:Key="Text.Lodge.ChangePassword.Button" xml:space="preserve">Change password</x:String>
+  <x:String x:Key="Text.Lodge.OldPassword" xml:space="preserve">Old password</x:String>
+  <x:String x:Key="Text.Lodge.NewPassword" xml:space="preserve">New password</x:String>
+  <x:String x:Key="Text.Lodge.ConfirmNewPassword" xml:space="preserve">Confirm new password</x:String>
   <x:String x:Key="Text.Lodge.AddServer.Title" xml:space="preserve">Add a server</x:String>
   <x:String x:Key="Text.Lodge.AddServer.Help" xml:space="preserve">Get the address from whoever runs the server.</x:String>
   <x:String x:Key="Text.Lodge.AddServer.Address" xml:space="preserve">Server address</x:String>
@@ -168,6 +177,13 @@ If the game isn't there yet, Play downloads it (about 850 MB). Your other folder
   <x:String x:Key="Text.WebApi.Insecure" xml:space="preserve">This server doesn't use HTTPS, so the launcher won't send your password or download files from it.</x:String>
   <x:String x:Key="Text.WebApi.Unexpected" xml:space="preserve">The server gave an unexpected answer ({0}). Please try again later.</x:String>
   <x:String x:Key="Text.Register.Loading" xml:space="preserve">Registering your account...</x:String>
+
+  <!-- Change password -->
+  <x:String x:Key="Text.ChangePassword.Loading" xml:space="preserve">Changing your password...</x:String>
+  <x:String x:Key="Text.ChangePassword.Success" xml:space="preserve">Password changed. Your account was signed out on every PC, this one included: sign in again with the new password.</x:String>
+  <x:String x:Key="Text.ChangePassword.Unauthorized" xml:space="preserve">Wrong username or old password.</x:String>
+  <x:String x:Key="Text.ChangePassword.TooManyAttempts" xml:space="preserve">Too many attempts. Try again in {0}.</x:String>
+  <x:String x:Key="Text.ChangePassword.ServerDown" xml:space="preserve">If you're not sure it went through, try signing in with your new password first.</x:String>
 
   <!-- Server Operations -->
   <x:String x:Key="Text.Server.LocalHttpWarning" xml:space="preserve">Local test server without HTTPS. Don't reuse a real password here.</x:String>

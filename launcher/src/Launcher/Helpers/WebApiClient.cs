@@ -55,13 +55,14 @@ internal enum WebApiCall
     Register,
     Login,
     Session,
-    Logout
+    Logout,
+    Password
 }
 
 /// <summary>
-/// Calls WebAPI's <c>/register</c>, <c>/login</c>, <c>/session</c> and <c>/logout</c> as described in docs/webapi.md
-/// ("Contract for the launcher"). Nothing here retries: WebAPI counts every failed login towards a lockout, and a
-/// device token must never be sent twice at once.
+/// Calls WebAPI's <c>/register</c>, <c>/login</c>, <c>/password</c>, <c>/session</c> and <c>/logout</c> as described in
+/// docs/webapi.md ("Contract for the launcher"). Nothing here retries: WebAPI counts every failed login, and every wrong
+/// old password, towards a lockout, and a device token must never be sent twice at once.
 /// </summary>
 public static class WebApiClient
 {
@@ -78,6 +79,15 @@ public static class WebApiClient
 
     public static Task<WebApiResult> RegisterAsync(HttpClient httpClient, string webApiUrl, string username, string password, CancellationToken cancellationToken = default)
         => PostAsync(httpClient, webApiUrl, "register", new RegisterRequest { Username = username, Password = password }, WebApiCall.Register, cancellationToken);
+
+    /// <summary>
+    /// <c>POST /password</c>. Neither password is kept or logged here. The answer is <see cref="WebApiStatus.Ok"/> (204),
+    /// <see cref="WebApiStatus.WrongCredentials"/> (the username or the old password is wrong), <see cref="WebApiStatus.Banned"/>,
+    /// <see cref="WebApiStatus.Invalid"/> (the new password breaks a rule), <see cref="WebApiStatus.TooManyAttempts"/>
+    /// or <see cref="WebApiStatus.ServerDown"/>.
+    /// </summary>
+    public static Task<WebApiResult> ChangePasswordAsync(HttpClient httpClient, string webApiUrl, string username, string oldPassword, string newPassword, CancellationToken cancellationToken = default)
+        => PostAsync(httpClient, webApiUrl, "password", new ChangePasswordRequest { Username = username, OldPassword = oldPassword, NewPassword = newPassword }, WebApiCall.Password, cancellationToken);
 
     /// <summary>
     /// Trades a device token for a game session and a new token. The caller (<see cref="AccountSession"/>) has already
@@ -154,6 +164,7 @@ public static class WebApiClient
     {
         var httpStatus = response.StatusCode;
         var isLogin = call == WebApiCall.Login;
+        var isPasswordChange = call == WebApiCall.Password;
 
         switch (httpStatus)
         {
@@ -182,7 +193,12 @@ public static class WebApiClient
 
                 return new WebApiResult { Status = WebApiStatus.Ok, Login = login, HttpStatus = httpStatus };
 
-            case HttpStatusCode.OK:
+            // A 200 from /password is not what this server sends; only the 204 means it was changed.
+            case HttpStatusCode.OK when !isPasswordChange:
+                return new WebApiResult { Status = WebApiStatus.Ok, HttpStatus = httpStatus };
+
+            // The password was changed (and the account signed out everywhere); there is no body.
+            case HttpStatusCode.NoContent when isPasswordChange:
                 return new WebApiResult { Status = WebApiStatus.Ok, HttpStatus = httpStatus };
 
             case HttpStatusCode.BadRequest:
@@ -194,14 +210,14 @@ public static class WebApiClient
                     HttpStatus = httpStatus
                 };
 
-            case HttpStatusCode.Unauthorized when isLogin:
+            case HttpStatusCode.Unauthorized when isLogin || isPasswordChange:
                 return new WebApiResult { Status = WebApiStatus.WrongCredentials, HttpStatus = httpStatus };
 
             // 401, or 404 (device tokens turned off on that server): the token is no good, but nobody typed a password.
             case HttpStatusCode.Unauthorized or HttpStatusCode.NotFound when call == WebApiCall.Session:
                 return new WebApiResult { Status = WebApiStatus.SignInEnded, HttpStatus = httpStatus };
 
-            case HttpStatusCode.Forbidden when call is WebApiCall.Login or WebApiCall.Session:
+            case HttpStatusCode.Forbidden when call is WebApiCall.Login or WebApiCall.Session or WebApiCall.Password:
                 return new WebApiResult { Status = WebApiStatus.Banned, HttpStatus = httpStatus };
 
             case HttpStatusCode.Conflict when call == WebApiCall.Register:

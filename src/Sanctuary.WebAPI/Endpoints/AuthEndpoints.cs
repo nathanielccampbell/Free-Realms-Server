@@ -48,6 +48,10 @@ public static class AuthEndpoints
         app.MapPost("/register", RegisterHandlerAsync)
             .RequireRateLimiting(RateLimiting.RegisterPolicy)
             .WithMetadata(new RequestSizeLimitAttribute(MaxRequestBytes));
+
+        app.MapPost("/password", PasswordHandlerAsync)
+            .RequireRateLimiting(RateLimiting.PasswordPolicy)
+            .WithMetadata(new RequestSizeLimitAttribute(MaxRequestBytes));
     }
 
     private static async Task<IResult> LoginHandlerAsync(
@@ -194,6 +198,123 @@ public static class AuthEndpoints
             DeviceToken = deviceToken,
             Username = deviceToken is null ? null : dbUser.Username
         });
+    }
+
+    /// <summary>
+    /// <c>POST /password</c>: the old password proves who is asking, exactly as at <c>/login</c> (same name checks, same
+    /// lockout, same answers), then the new one replaces it and the account is signed out everywhere: every device token
+    /// is revoked and a game session already handed out is cleared, so whoever held the old password (or one of those
+    /// keys) is out. Neither password is ever logged.
+    /// </summary>
+    private static async Task<IResult> PasswordHandlerAsync(
+        HttpContext context,
+        PasswordChangeRequestModel request,
+        CancellationToken cancellationToken,
+        IDbContextFactory<DatabaseContext> dbContextFactory,
+        LoginThrottle loginThrottle,
+        DeviceTokenStore deviceTokens,
+        ILoggerFactory loggerFactory)
+    {
+        // Not the static _logger: that one belongs to whichever host mapped the endpoints last.
+        var logger = loggerFactory.CreateLogger(nameof(AuthEndpoints));
+
+        if (!MiniValidator.TryValidate(request, out var errors))
+            return Results.ValidationProblem(errors);
+
+        // Said before anything is looked up: it tells whoever sent it nothing about the account.
+        if (string.Equals(request.OldPassword, request.NewPassword, StringComparison.Ordinal))
+            return Results.ValidationProblem(new Dictionary<string, string[]> { [nameof(request.NewPassword)] = ["The new password must be different from the old one."] });
+
+        // Everything up to the password check is /login's, step for step (see there for why).
+        request.Username = AccountNames.TrimTrailingSpaces(request.Username);
+
+        if (!AccountNames.IsValid(request.Username))
+        {
+            BC.Verify(request.OldPassword, _dummyPasswordHash.Value);
+
+            logger.LogWarning("Password change failed, not a name registration accepts: {Username}", PacketLog.Text(request.Username, 64));
+
+            return Results.Unauthorized();
+        }
+
+        var address = ClientAddress.GetKey(context);
+
+        // The same lockout as /login: a wrong old password is a failed login, so this can't be used to guess a
+        // password that /login's lockout would have stopped.
+        if (loginThrottle.GetRetryAfter(request.Username, address) is { } retryAfter)
+        {
+            logger.LogWarning("Password change refused, locked out for {RetryAfter}. ( Username: {Username}, Address: {Address} )", retryAfter, PacketLog.Text(request.Username, 64), address);
+
+            context.Response.Headers.RetryAfter = RateLimiting.RetryAfterSeconds(retryAfter);
+
+            return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+        }
+
+        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+
+        var dbUser = await dbContext.Users.AsNoTracking().FirstOrDefaultAsync(x => x.Username == request.Username, cancellationToken);
+
+        if (dbUser is null)
+        {
+            BC.Verify(request.OldPassword, _dummyPasswordHash.Value);
+
+            loginThrottle.RecordFailure(request.Username, address);
+
+            logger.LogWarning("Password change failed, user not found for username: {Username}", PacketLog.Text(request.Username, 64));
+
+            return Results.Unauthorized();
+        }
+
+        if (!BC.Verify(request.OldPassword, dbUser.Password))
+        {
+            loginThrottle.RecordFailure(request.Username, address);
+
+            logger.LogWarning("Password change failed, invalid old password for username: {Username}", PacketLog.Text(request.Username, 64));
+
+            return Results.Unauthorized();
+        }
+
+        loginThrottle.RecordSuccess(request.Username, address);
+
+        if (IsBanned(dbUser))
+        {
+            logger.LogWarning("Password change failed, account is banned for username: {Username}", PacketLog.Text(request.Username, 64));
+
+            await deviceTokens.RevokeAllAsync(dbContext, dbUser.Id, "the account is banned", cancellationToken);
+
+            return Results.StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        // As registration hashes it.
+        var newHash = BC.HashPassword(request.NewPassword, BC.GenerateSalt());
+        var oldHash = dbUser.Password;
+
+        // One transaction: the new password never exists while an old key still works, or the other way round.
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+        // Conditional on the hash that was just checked, so two changes made with the same old password at once
+        // can't both win: the second finds the password already replaced and is refused like a wrong one.
+        var changed = await dbContext.Users
+            .Where(x => x.Id == dbUser.Id && x.Password == oldHash)
+            .ExecuteUpdateAsync(x => x
+                .SetProperty(u => u.Password, newHash)
+                .SetProperty(u => u.Session, (string?)null)
+                .SetProperty(u => u.SessionCreated, (DateTimeOffset?)null), cancellationToken);
+
+        if (changed == 0)
+        {
+            logger.LogWarning("Password change failed, the password was changed meanwhile for username: {Username}", PacketLog.Text(request.Username, 64));
+
+            return Results.Unauthorized();
+        }
+
+        await deviceTokens.RevokeAllAsync(dbContext, dbUser.Id, "the password was changed", cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
+
+        logger.LogInformation("Password changed. ( User: {UserId} )", dbUser.Id);
+
+        return Results.NoContent();
     }
 
     /// <summary>A banned account gets no session, from a password or from a device token.</summary>

@@ -645,6 +645,24 @@ public partial class Server : ObservableObject
     [RelayCommand]
     private void Register() => App.ShowPopup(new Register(this));
 
+    /// <summary>The sidebar's Change password. Needs no game files, so unlike Sign in it doesn't go through Play.</summary>
+    [RelayCommand]
+    private void ChangePassword() => App.ShowPopup(new ChangePassword(Info, Account.IsSignedIn ? Account.Username : null, OnPasswordChanged));
+
+    /// <summary>
+    /// The server signed the account out on every PC when its password changed. If that's the account this PC is signed in
+    /// to, its token is dead too: it's dropped now (no /logout, the server already revoked it), so the next Play asks for
+    /// the new password instead of failing with "your sign-in ended".
+    /// </summary>
+    private void OnPasswordChanged(string username)
+    {
+        if (!Account.IsSignedIn || !string.Equals(Account.Username, username.TrimEnd(' '), System.StringComparison.OrdinalIgnoreCase))
+            return;
+
+        Account.Detach();
+        NotifyAccountChanged();
+    }
+
     /// <summary>Forgets the remembered username (the Login popup's "Remember Username", unticked).</summary>
     [RelayCommand]
     private void ForgetUsername()

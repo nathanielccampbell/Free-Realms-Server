@@ -213,11 +213,19 @@
                          Text="{Binding ActiveServer.AccountName, FallbackValue=''}"
                          TextTrimming="CharacterEllipsis"
                          ToolTip.Tip="{Binding ActiveServer.AccountName, FallbackValue=''}" />
-              <Button Classes="lodge-link"
-                      Command="{Binding ActiveServer.SignOutCommand, FallbackValue={x:Null}}"
-                      ToolTip.Tip="{StaticResource Text.Lodge.SignOut.Tooltip}">
-                <TextBlock Text="{StaticResource Text.Lodge.SignOut}" />
-              </Button>
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Button Classes="lodge-link"
+                        Command="{Binding ActiveServer.SignOutCommand, FallbackValue={x:Null}}"
+                        ToolTip.Tip="{StaticResource Text.Lodge.SignOut.Tooltip}">
+                  <TextBlock Text="{StaticResource Text.Lodge.SignOut}" />
+                </Button>
+                <TextBlock Classes="lodge-separator" />
+                <Button Classes="lodge-link"
+                        Command="{Binding ActiveServer.ChangePasswordCommand, FallbackValue={x:Null}}"
+                        ToolTip.Tip="{StaticResource Text.Lodge.ChangePassword.Tooltip}">
+                  <TextBlock Text="{StaticResource Text.Lodge.ChangePassword}" />
+                </Button>
+              </StackPanel>
             </StackPanel>
 
             <!-- Nothing remembered: Not signed in, Sign in and Register -->
@@ -239,6 +247,12 @@
                   <TextBlock Text="{StaticResource Text.Lodge.Register}" />
                 </Button>
               </StackPanel>
+              <Button HorizontalAlignment="Left"
+                      Classes="lodge-link"
+                      Command="{Binding ActiveServer.ChangePasswordCommand, FallbackValue={x:Null}}"
+                      ToolTip.Tip="{StaticResource Text.Lodge.ChangePassword.Tooltip}">
+                <TextBlock Text="{StaticResource Text.Lodge.ChangePassword}" />
+              </Button>
             </StackPanel>
 
             <!-- A remembered username: the name, Sign in and Forget -->
@@ -265,6 +279,12 @@
                   <TextBlock Text="{StaticResource Text.Lodge.Forget}" />
                 </Button>
               </StackPanel>
+              <Button HorizontalAlignment="Left"
+                      Classes="lodge-link"
+                      Command="{Binding ActiveServer.ChangePasswordCommand, FallbackValue={x:Null}}"
+                      ToolTip.Tip="{StaticResource Text.Lodge.ChangePassword.Tooltip}">
+                <TextBlock Text="{StaticResource Text.Lodge.ChangePassword}" />
+              </Button>
             </StackPanel>
             <Button Grid.Column="2"
                     Margin="12,0,0,0"
@@ -346,6 +366,9 @@
                       </DataTemplate>
                       <DataTemplate DataType="vm:Register">
                         <v:Register />
+                      </DataTemplate>
+                      <DataTemplate DataType="vm:ChangePassword">
+                        <v:ChangePassword />
                       </DataTemplate>
                       <DataTemplate DataType="vm:AddServer">
                         <v:AddServer />

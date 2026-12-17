@@ -14,6 +14,9 @@ VPS, and what the launcher (task 12) must expect.
 | `POST /login` | Failed logins on one account from all addresses | locked for 15 min after 20 within 15 min, **except** for addresses that logged into it before | `429` + `Retry-After` |
 | `POST /register` | Requests per client address | 5 an hour | `429` + `Retry-After` |
 | `POST /login`, `/register` | Body size | 4 KiB; username ≤ 50, password ≤ 100 characters | `413` or `400` |
+| `POST /password` | Requests per client address | 10 a minute | `429` + `Retry-After` |
+| `POST /password` | A wrong old password counts as a failed login, in the same lockouts as `/login` (rows above) | — | `429` + `Retry-After` |
+| `POST /password` | Body size; new password 6–100 ASCII characters, as at registration | 4 KiB | `413` or `400` |
 | `POST /session` | Requests per client address | 10 a minute | `429` + `Retry-After` |
 | `POST /session` | Exchanges by one sign-in (family) within `ReplacedRetention` | 900 in 30 days | `429` + `Retry-After`; the token is kept |
 | `POST /session` | A device token that is current, unexpired and not revoked | — | `401`, with no reason given |
@@ -79,6 +82,8 @@ can cancel. The design and the reasons are in `project-notes/launcher-saved-logi
   the account has before it makes this login's own. That is how a player cancels a sign-in on a PC they no longer
   have. Without it, a password sign-in leaves the other PCs signed in. It ends sign-ins, not a game that is
   already running.
+- **Changing the password** (`POST /password`) revokes every token the account has, in the same transaction that
+  stores the new password, and clears `Users.Session`. A staff reset does the same by hand ("Staff password reset").
 - **Lockouts.** A refused token never counts as a failed login, so a stale launcher can't lock its player out.
 - **Replaced tokens are remembered for at least `ReplacedRetention`** (30 days) after they were replaced, so that
   a copy still cancels the family when either holder uses an old token in that time. After that the next purge
@@ -115,6 +120,48 @@ WHERE RevokedAt IS NULL AND UserId = (SELECT Id FROM Users WHERE Username = 'the
 It takes effect at once, with no restart. `DELETE FROM DeviceTokens;` signs out everyone. Neither touches
 passwords.
 
+## Staff password reset
+
+A player who forgot their password has no way to get back in by themselves: the server has no email to send a
+link to. Staff reset it by hand. Do it only for the person who owns the account (for example, they write to you
+from the same Discord account they registered the server with), never for someone who only knows the name.
+
+A reset has two parts, and **both are needed**: a new password hash, and signing the account out everywhere.
+Changing only the password would leave every saved sign-in on the player's PCs working, and so work for whoever
+holds one (the reason a reset is done at all may be that someone else has the account).
+
+1. Make the new hash on the VPS. `htpasswd` (package `apache2-utils`) asks for the password itself, so it never
+   lands in the shell history or a process list. Pick a temporary password (6 to 100 ASCII characters):
+
+   ```sh
+   htpasswd -nBC 11 x | cut -d: -f2
+   ```
+
+   It prints a hash that starts with `$2y$11$`. WebAPI checks that form as it does its own `$2a$`.
+2. Give the player the temporary password through a private message, and ask them to change it at once with
+   "Change password" in the launcher.
+3. Apply it, with the hash pasted between the quotes and the account's name in both places. Run it from
+   `src/Docker` (the SQL is read from the heredoc, so the hash never goes on a command line):
+
+   ```sh
+   docker compose exec -T sanctuary.mysql sh -c 'exec mariadb -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"' <<'SQL'
+   START TRANSACTION;
+   UPDATE Users SET Password = 'PASTE-THE-HASH-HERE', Session = NULL, SessionCreated = NULL WHERE Username = 'the-username';
+   SELECT ROW_COUNT() AS passwords_reset;
+   UPDATE DeviceTokens SET RevokedAt = UTC_TIMESTAMP(6)
+   WHERE RevokedAt IS NULL AND UserId = (SELECT Id FROM Users WHERE Username = 'the-username');
+   COMMIT;
+   SQL
+   ```
+
+   `passwords_reset` must be `1`. `0` means the name is wrong (nothing else was changed; the second statement then
+   matches no account). The device-token rows are revoked at once, with no restart. Clearing `Session` and
+   `SessionCreated` cancels a game session that was handed out in the last 5 minutes.
+4. If the player was locked out by failed attempts, the lockout lives in WebAPI's memory and ends by itself
+   (`LoginLockout`, at most 15 minutes); restarting WebAPI clears it at once.
+
+The same SQL with no `Password` change is the "sign every PC out of one account" procedure under "Device tokens".
+
 ## Settings
 
 All under `WebAPI`, in the git-ignored `appsettings.local.json` (copy `appsettings.local.example.json`), or as
@@ -132,6 +179,7 @@ environment variables with `__` for `:` (for example `WebAPI__RateLimits__LoginP
 | `TrustedProxies` | loopback | Extra proxy addresses or CIDR ranges whose `X-Forwarded-For` is believed, for example `172.16.0.0/12` for Docker |
 | `RateLimits:LoginPerMinute` / `RegisterPerHour` / `ImagePerMinute` / `StatusPerMinute` | 10 / 5 / 6 / 30 | Per-address request limits |
 | `RateLimits:SessionPerMinute` / `LogoutPerMinute` | 10 / 10 | Per-address request limits for `/session` (one per Play) and `/logout` |
+| `RateLimits:PasswordPerMinute` | 10 | Per-address request limit for `/password`. Wrong old passwords also count in `LoginLockout` |
 | `DeviceTokens:Enabled` | `false` | The switch, off until set (see Device tokens) |
 | `DeviceTokens:MemoryLifetime` | `12:00:00` | How long a `"memory"` family lasts after the password was typed |
 | `DeviceTokens:SavedIdleLifetime` | `30.00:00:00` | A `"saved"` token is refused after going unused this long |
@@ -237,6 +285,24 @@ the account out of every other PC first (offer it as "Sign out my other PCs")
   fall back to asking for the password at every Play.
 - `run_client.py` treats any failed login as "account missing" and tries to register. That's fine for a
   developer, not for the launcher.
+
+`POST /password` with `{"username": "...", "oldPassword": "...", "newPassword": "..."}`: change the password
+
+| Status | Meaning | Show the player |
+|---|---|---|
+| 204 | Changed. Every PC the account was signed in on is signed out (every device token is revoked), and a game session that was already handed out no longer works. A game that is already running goes on | "Password changed. You are signed out everywhere: sign in with the new password" |
+| 400 | Validation problem: the new password isn't 6–100 ASCII characters, or is the same as the old one | The messages |
+| 401 | Wrong username or old password (deliberately not saying which). Counts as a failed login | "Wrong username or password" |
+| 403 | Account banned (the account is signed out on every PC, as at `/login`) | "This account is banned" |
+| 429 | Too many attempts: locked out (shared with `/login`) or rate-limited. `Retry-After` in seconds | "Too many attempts, try again in N minutes". Don't retry automatically |
+| 5xx, no answer | Server down | "Can't reach the server". Whether it was changed is unknown: try the new password at sign-in, then the old |
+
+- It works with device tokens turned off too, and needs no token: the old password is the proof.
+- **Known limit.** A `/login` or `/session` that was already past its password or token check when the change commits can still finish and hand out a session or token (a window of a few milliseconds, and only a holder of the old password or token can open it). The device-token audit (task G) will look at closing it.
+- Neither password is ever logged. Clear all three fields once it succeeds, and the old password when the answer was `401`.
+- A launcher that holds a device token for the account must drop it: it was just revoked.
+- Players who forgot the password can't use this. There is no email recovery; staff reset it (see "Staff password
+  reset" below).
 
 `POST /session` with `{"deviceToken": "..."}`: Play without the password
 

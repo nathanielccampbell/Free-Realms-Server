@@ -65,6 +65,9 @@ public class RateLimitOptions
     public int SessionPerMinute { get; set; } = 10;
 
     public int LogoutPerMinute { get; set; } = 10;
+
+    /// <summary><c>POST /password</c>. Wrong old passwords are also counted by the login lockout, shared with <c>/login</c>.</summary>
+    public int PasswordPerMinute { get; set; } = 10;
 }
 
 /// <summary>

@@ -217,6 +217,110 @@ public class WebApiClientTests
         Assert.AreEqual(0, stub.Calls);
     }
 
+    // ---- POST /password ----
+
+    [TestMethod]
+    public async Task Change_password_posts_camel_case_json_to_password()
+    {
+        var (client, stub) = Client(_ => new HttpResponseMessage(HttpStatusCode.NoContent));
+
+        var result = await WebApiClient.ChangePasswordAsync(client, "https://play.example.com/api/", "nate", "old-pass", "new-pass");
+
+        Assert.AreEqual(WebApiStatus.Ok, result.Status);
+        Assert.IsNull(result.Login);
+        Assert.AreEqual(HttpMethod.Post, stub.LastRequest!.Method);
+        Assert.AreEqual("https://play.example.com/api/password", stub.LastRequest.RequestUri!.ToString());
+        Assert.AreEqual("""{"username":"nate","oldPassword":"old-pass","newPassword":"new-pass"}""", stub.LastBody);
+        Assert.IsFalse(stub.LastRequest.RequestUri.Query.Contains("pass"), "passwords never go in the URL");
+    }
+
+    [TestMethod]
+    [DataRow(HttpStatusCode.NoContent, WebApiStatus.Ok)]
+    [DataRow(HttpStatusCode.Unauthorized, WebApiStatus.WrongCredentials)]
+    [DataRow(HttpStatusCode.Forbidden, WebApiStatus.Banned)]
+    [DataRow(HttpStatusCode.TooManyRequests, WebApiStatus.TooManyAttempts)]
+    [DataRow(HttpStatusCode.InternalServerError, WebApiStatus.ServerDown)]
+    [DataRow(HttpStatusCode.BadGateway, WebApiStatus.ServerDown)]
+    [DataRow(HttpStatusCode.NotFound, WebApiStatus.Unexpected)]
+    [DataRow(HttpStatusCode.Conflict, WebApiStatus.Unexpected)]
+    [DataRow(HttpStatusCode.OK, WebApiStatus.Unexpected)]
+    public async Task Change_password_status_codes(HttpStatusCode status, WebApiStatus expected)
+    {
+        var (client, _) = Client(_ => new HttpResponseMessage(status));
+
+        var result = await WebApiClient.ChangePasswordAsync(client, BaseUrl, "nate", "old-pass", "new-pass");
+
+        Assert.AreEqual(expected, result.Status);
+    }
+
+    [TestMethod]
+    public async Task A_204_is_not_a_login()
+    {
+        var (client, _) = Client(_ => new HttpResponseMessage(HttpStatusCode.NoContent));
+
+        var login = await WebApiClient.LoginAsync(client, BaseUrl, "nate", "hunter22");
+        var register = await WebApiClient.RegisterAsync(client, BaseUrl, "nate", "hunter22");
+
+        Assert.AreEqual(WebApiStatus.Unexpected, login.Status);
+        Assert.AreEqual(WebApiStatus.Unexpected, register.Status);
+    }
+
+    [TestMethod]
+    public async Task Change_password_reads_retry_after_and_never_retries()
+    {
+        var (client, stub) = Client(_ =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+            response.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromSeconds(60));
+            return response;
+        });
+
+        var result = await WebApiClient.ChangePasswordAsync(client, BaseUrl, "nate", "wrong", "new-pass");
+
+        Assert.AreEqual(WebApiStatus.TooManyAttempts, result.Status);
+        Assert.AreEqual(TimeSpan.FromSeconds(60), result.RetryAfter);
+
+        // Every retry would count as another failed login.
+        Assert.AreEqual(1, stub.Calls);
+    }
+
+    [TestMethod]
+    public async Task Change_password_returns_the_servers_messages_for_a_refused_new_password()
+    {
+        const string problem = """
+            {"title":"One or more validation errors occurred.","status":400,
+             "errors":{"NewPassword":["Password must be between 6 and 100 characters long."]}}
+            """;
+
+        var (client, _) = Client(_ => Json(HttpStatusCode.BadRequest, problem, "application/problem+json"));
+
+        var result = await WebApiClient.ChangePasswordAsync(client, BaseUrl, "nate", "old-pass", "x");
+
+        Assert.AreEqual(WebApiStatus.Invalid, result.Status);
+        CollectionAssert.AreEqual(new[] { "Password must be between 6 and 100 characters long." }, result.Errors.ToArray());
+    }
+
+    [TestMethod]
+    public async Task Change_password_never_sends_either_password_over_plain_http_to_the_internet()
+    {
+        var (client, stub) = Client(_ => new HttpResponseMessage(HttpStatusCode.NoContent));
+
+        var result = await WebApiClient.ChangePasswordAsync(client, "http://play.example.com", "nate", "old-pass", "new-pass");
+
+        Assert.AreEqual(WebApiStatus.Insecure, result.Status);
+        Assert.AreEqual(0, stub.Calls);
+    }
+
+    [TestMethod]
+    public async Task No_answer_to_a_password_change_is_server_down()
+    {
+        var (client, _) = Client(_ => throw new HttpRequestException("Connection refused"));
+
+        var result = await WebApiClient.ChangePasswordAsync(client, BaseUrl, "nate", "old-pass", "new-pass");
+
+        Assert.AreEqual(WebApiStatus.ServerDown, result.Status);
+    }
+
     [TestMethod]
     [DataRow(null, "a few minutes")]
     [DataRow(0, "a few minutes")]

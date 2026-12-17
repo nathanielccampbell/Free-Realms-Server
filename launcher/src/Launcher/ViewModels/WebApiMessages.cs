@@ -10,6 +10,19 @@ namespace Launcher.ViewModels;
 /// </summary>
 public static class WebApiMessages
 {
+    /// <summary>
+    /// The answers to <c>POST /password</c>: a wrong username or old password, and a lockout, read differently from a
+    /// sign-in's. Everything else is said as for any request.
+    /// </summary>
+    public static string DescribePasswordChange(WebApiResult result) => result.Status switch
+    {
+        WebApiStatus.WrongCredentials => App.GetText("Text.ChangePassword.Unauthorized"),
+        WebApiStatus.TooManyAttempts => App.GetText("Text.ChangePassword.TooManyAttempts", WebApiClient.FormatWait(result.RetryAfter)),
+        // The change may have gone through before the answer was lost.
+        WebApiStatus.ServerDown => App.GetText("Text.WebApi.ServerDown") + " " + App.GetText("Text.ChangePassword.ServerDown"),
+        _ => Describe(result, isLogin: false)
+    };
+
     public static string Describe(WebApiResult result, bool isLogin) => result.Status switch
     {
         WebApiStatus.Invalid when result.Errors.Count > 0
