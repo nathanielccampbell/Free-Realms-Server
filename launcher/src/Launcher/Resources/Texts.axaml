@@ -35,6 +35,8 @@
   <x:String x:Key="Text.Lodge.NotSignedIn" xml:space="preserve">Not signed in</x:String>
   <x:String x:Key="Text.Lodge.SignIn" xml:space="preserve">Sign in</x:String>
   <x:String x:Key="Text.Lodge.Register" xml:space="preserve">Register</x:String>
+  <x:String x:Key="Text.Lodge.SignOut" xml:space="preserve">Sign out</x:String>
+  <x:String x:Key="Text.Lodge.SignOut.Tooltip" xml:space="preserve">Sign out of this server on this PC. Play will ask for your password again</x:String>
   <x:String x:Key="Text.Lodge.Forget" xml:space="preserve">Forget</x:String>
   <x:String x:Key="Text.Lodge.Forget.Tooltip" xml:space="preserve">Stop remembering this username on this PC</x:String>
   <x:String x:Key="Text.Lodge.SignIn.Tooltip" xml:space="preserve">Signing in starts the game: the game files are checked first, then you enter your password</x:String>
@@ -142,6 +144,10 @@ If the game isn't there yet, Play downloads it (about 850 MB). Your other folder
   <x:String x:Key="Text.Login.Banned" xml:space="preserve">This account is banned.</x:String>
   <x:String x:Key="Text.Login.TooManyAttempts" xml:space="preserve">Too many login attempts. Try again in {0}.</x:String>
   <x:String x:Key="Text.Login.RememberUsername" xml:space="preserve">Remember my username</x:String>
+  <x:String x:Key="Text.Login.SignOutOthers" xml:space="preserve">Sign out my other PCs</x:String>
+  <x:String x:Key="Text.Session.Ended" xml:space="preserve">Your sign-in on this PC ended. Please sign in again.</x:String>
+  <x:String x:Key="Text.Session.AddressChanged" xml:space="preserve">This server's sign-in address changed, so you were signed out. Only sign in again if you trust it.</x:String>
+  <x:String x:Key="Text.Session.TryLater" xml:space="preserve">The server asked you to wait. Try again in {0}.</x:String>
   <x:String x:Key="Text.Login.Loading" xml:space="preserve">Logging In...</x:String>
 
   <!-- Register -->

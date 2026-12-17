@@ -219,6 +219,11 @@ public partial class Server : ObservableObject
                 Info.Description = serverManifest.Description;
 
                 Info.WebApiUrl = serverManifest.WebApiUrl;
+
+                // The manifest decides where the sign-in address is. A device token only goes to the address that
+                // issued it, so if that changed, the sign-in ends here rather than at the next Play.
+                CheckAccountAddress();
+
                 Info.LoginServer = serverManifest.LoginServer;
                 Info.ClientUrl = serverManifest.ClientUrl;
 
@@ -374,8 +379,140 @@ public partial class Server : ObservableObject
         if (!await CheckClientPinAsync())
             return;
 
+        // Signed in on this PC: trade the token for a session, with no password. Inside Play's single-run guard, so the
+        // token is never sent twice at once.
+        if (Account.IsSignedIn)
+        {
+            await PlayWithAccountAsync();
+
+            return;
+        }
+
         // All checks passed, show the login popup
         App.ShowPopup(new Login(this));
+    }
+
+    /// <summary>
+    /// Play with a device token from this launcher's sign-in (task B): <c>/session</c>, then the game. What can go
+    /// wrong, and what the player is told: docs/webapi.md ("POST /session").
+    /// </summary>
+    private async Task PlayWithAccountAsync()
+    {
+        StatusMessage = App.GetText("Text.Login.Loading");
+
+        SessionTrade trade;
+
+        try
+        {
+            // No redirects: the token goes to the address that issued it and nowhere else.
+            using var httpClient = HttpHelper.CreateHttpClient(followRedirects: false);
+
+            // On the thread pool, so closing the launcher can wait for it (with the UI thread blocked) and still see it finish.
+            var url = Info.WebApiUrl;
+
+            trade = await Task.Run(() => Account.TradeAsync(httpClient, url));
+        }
+        finally
+        {
+            StatusMessage = string.Empty;
+        }
+
+        NotifyAccountChanged();
+
+        switch (trade.Outcome)
+        {
+            case SessionOutcome.Ready when trade.Session is { } session:
+                await LaunchClientAsync(session.SessionId, session.LaunchArguments);
+                break;
+
+            case SessionOutcome.SignInEnded:
+                _logger.Info("The sign-in on this PC for server '{Name}' ended: {Status}.", Info.Name, trade.Result?.Status);
+
+                App.ShowPopup(new Login(this, App.GetText("Text.Session.Ended"), Account.LastUsername));
+                break;
+
+            case SessionOutcome.AddressChanged:
+                _logger.Warn("The sign-in address of server '{Name}' is not the one that issued the sign-in: signed out.", Info.Name);
+
+                App.AddNotification(App.GetText("Text.Session.AddressChanged"), true);
+                break;
+
+            case SessionOutcome.Banned:
+                App.AddNotification(App.GetText("Text.Login.Banned"), true);
+                break;
+
+            case SessionOutcome.TryLater:
+                App.AddNotification(App.GetText("Text.Session.TryLater", WebApiClient.FormatWait(trade.RetryAfter)), true);
+                break;
+
+            case SessionOutcome.Failed when trade.Result is { } result:
+                _logger.Warn("Play with a sign-in failed for server '{Name}': {Status} (HTTP {HttpStatus}).", Info.Name, result.Status, (int?)result.HttpStatus);
+
+                App.AddNotification(WebApiMessages.Describe(result, isLogin: false), true);
+                break;
+
+            default:
+                // Busy, or signed out while the answer was on its way: nothing to start.
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Signs out of this server: forgets the sign-in at once, then tells the server so (best effort, so a failure is only
+    /// logged: a sign-in nobody can cancel expires by itself). The remembered username stays.
+    /// </summary>
+    [RelayCommand]
+    public async Task SignOutAsync()
+    {
+        var pending = Account.Detach();
+
+        NotifyAccountChanged();
+
+        await SendSignOutAsync(pending);
+    }
+
+    /// <summary>Tells the address that issued a token that it is no longer wanted. Best effort; a failure is only logged.</summary>
+    private async Task SendSignOutAsync(PendingLogout? pending)
+    {
+        if (pending is null)
+            return;
+
+        try
+        {
+            // No redirects: the token goes to the address that issued it and nowhere else.
+            using var httpClient = HttpHelper.CreateHttpClient(followRedirects: false);
+
+            if (!await pending.SendAsync(httpClient))
+                _logger.Info("The server '{Name}' couldn't be told about the sign-out. The sign-in ends by itself.", Info.Name);
+        }
+        catch (Exception ex)
+        {
+            _logger.Info(ex, "The server '{Name}' couldn't be told about the sign-out. The sign-in ends by itself.", Info.Name);
+        }
+    }
+
+    /// <summary>
+    /// Forgets the sign-in and returns what to tell the server, for <see cref="Main.SignOutAllAsync"/> when the launcher
+    /// closes. Doesn't touch the sidebar: the window is going away.
+    /// </summary>
+    internal PendingLogout? DetachAccount() => Account.Detach();
+
+    /// <summary>
+    /// After the manifest was refreshed: ends the sign-in if the sign-in address is no longer the one that issued it.
+    /// </summary>
+    private void CheckAccountAddress()
+    {
+        if (!Account.DropIfAddressChanged(Info.WebApiUrl, out var pending))
+            return;
+
+        _logger.Warn("The sign-in address of server '{Name}' changed: signed out.", Info.Name);
+
+        App.AddNotification(App.GetText("Text.Session.AddressChanged"), true);
+
+        NotifyAccountChanged();
+
+        // To the address that issued the token, not the new one. Not awaited: the refresh doesn't wait for it.
+        _ = SendSignOutAsync(pending);
     }
 
     [RelayCommand]
@@ -451,27 +588,48 @@ public partial class Server : ObservableObject
     }
 
     // The sidebar's account block, for the selected server. Accounts belong to a server, so it changes with the
-    // selection. Until saved sign-in exists (project-notes/launcher-saved-login-tasks.md, task B), the launcher keeps no
-    // signed-in state: it shows the remembered username, if any, and signing in happens at Play.
+    // selection. It shows one of three things: signed in (this launcher holds a device token from the server, in memory
+    // only, until it closes: project-notes/launcher-saved-login-tasks.md, task B), the remembered username, or neither.
+    // A server that gives no device token (a stock server, or one with them off) is never "signed in": Play asks for the
+    // password every time and the block shows the remembered username, as before.
+
+    /// <summary>Who is signed in on this PC for this server, in memory only.</summary>
+    public AccountSession Account { get; } = new();
 
     /// <summary>The username the Login popup remembered for this server, or null.</summary>
     public string? RememberedUsername => Info.RememberUsername && !string.IsNullOrEmpty(Info.Username) ? Info.Username : null;
 
     public bool HasRememberedUsername => RememberedUsername is not null;
 
-    public string AccountInitial => RememberedUsername is { Length: > 0 } name ? name[..1].ToUpperInvariant() : string.Empty;
+    public bool IsSignedIn => Account.IsSignedIn;
 
-    /// <summary>Called by the Login popup after it changes the remembered username.</summary>
+    /// <summary>The name the block shows: the signed-in account, else the remembered username.</summary>
+    public string? AccountName => Account.Username ?? RememberedUsername;
+
+    public string AccountInitial => AccountName is { Length: > 0 } name ? name[..1].ToUpperInvariant() : string.Empty;
+
+    // Exactly one of these three is true.
+    public bool ShowSignedIn => IsSignedIn;
+    public bool ShowRemembered => !IsSignedIn && HasRememberedUsername;
+    public bool ShowNotSignedIn => !IsSignedIn && !HasRememberedUsername;
+
+    /// <summary>Called after the signed-in account or the remembered username changed.</summary>
     public void NotifyAccountChanged()
     {
         OnPropertyChanged(nameof(RememberedUsername));
         OnPropertyChanged(nameof(HasRememberedUsername));
+        OnPropertyChanged(nameof(IsSignedIn));
+        OnPropertyChanged(nameof(AccountName));
         OnPropertyChanged(nameof(AccountInitial));
+        OnPropertyChanged(nameof(ShowSignedIn));
+        OnPropertyChanged(nameof(ShowRemembered));
+        OnPropertyChanged(nameof(ShowNotSignedIn));
     }
 
     /// <summary>
-    /// The sidebar's Sign in. The password is only ever used for one launch, and the game files are checked before it
-    /// is asked for, so this is Play: its Login popup is the sign-in form.
+    /// The sidebar's Sign in. The game files are checked before the password is asked for, so this is Play: its Login
+    /// popup is the sign-in form. A server with device tokens then keeps the player signed in for the next Plays; any
+    /// other uses the password for this one launch only.
     /// </summary>
     /// <remarks>
     /// Doesn't wait for Play, so the link isn't disabled (and doesn't lose keyboard focus) while the files are checked;

@@ -1,11 +1,6 @@
 ﻿using System;
 using System.ComponentModel.DataAnnotations;
-using System.Diagnostics;
-using System.IO;
-using System.Runtime.InteropServices;
 using System.Threading.Tasks;
-
-using Avalonia.Threading;
 
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -42,19 +37,30 @@ public partial class Login : Popup
     [ObservableProperty]
     private bool rememberUsername;
 
+    // "Sign out my other PCs": ends every other sign-in of the account. Off unless the player asks, every time.
+    [ObservableProperty]
+    private bool signOutOthers;
+
+    /// <summary>A line above the fields saying why the dialog opened, such as "Your sign-in on this PC ended".</summary>
+    public string? Notice { get; }
+
     public bool AutoFocusUsername => string.IsNullOrEmpty(Username);
     public bool AutoFocusPassword => !string.IsNullOrEmpty(Username) && string.IsNullOrEmpty(Password);
 
     public override string Title => App.GetText("Text.Lodge.SignIn");
 
-    public Login(Server server)
+    /// <param name="notice">Why the dialog opened, when it isn't the player's own sign-in.</param>
+    /// <param name="usernameHint">Filled in when the player didn't ask to have their name remembered.</param>
+    public Login(Server server, string? notice = null, string? usernameHint = null)
     {
         _server = server;
+
+        Notice = notice;
 
         AddSecureWarning();
 
         RememberUsername = _server.Info.RememberUsername;
-        Username = RememberUsername ? _server.Info.Username ?? string.Empty : string.Empty;
+        Username = RememberUsername ? _server.Info.Username ?? string.Empty : usernameHint ?? string.Empty;
     }
 
     // Handles changes to the "Remember Username" checkbox
@@ -79,11 +85,21 @@ public partial class Login : Popup
     {
         ProgressDescription = App.GetText("Text.Login.Loading");
 
-        using var httpClient = HttpHelper.CreateHttpClient();
+        // Read once: the token this sign-in brings is bound to the address it was asked of, even if a manifest refresh
+        // rewrites the server's address while the request is on its way.
+        var issuingUrl = _server.Info.WebApiUrl;
 
-        var result = await WebApiClient.LoginAsync(httpClient, _server.Info.WebApiUrl, Username, Password);
+        using var loginClient = HttpHelper.CreateHttpClient();
 
-        if (result.Status != WebApiStatus.Ok || result.Login is null)
+        // No redirects for anything that carries a token.
+        using var tokenClient = HttpHelper.CreateHttpClient(followRedirects: false);
+
+        var attempt = await SignInFlow.LoginAndBindAsync(loginClient, tokenClient, _server.Account, issuingUrl,
+            () => _server.Info.WebApiUrl, Username, Password, SignOutOthers);
+
+        var result = attempt.Result;
+
+        if (attempt.Outcome == SignInOutcome.Failed)
         {
             _logger.Warn("Login failed for server '{Name}': {Status} (HTTP {HttpStatus}).", _server.Info.Name, result.Status, (int?)result.HttpStatus);
 
@@ -97,9 +113,19 @@ public partial class Login : Popup
 
         Password = string.Empty;
 
-        SaveRememberedUsername();
+        if (attempt.Outcome == SignInOutcome.AddressChanged || attempt.Login is not { } login)
+        {
+            _logger.Warn("The sign-in address of server '{Name}' changed during the sign-in: no sign-in kept.", _server.Info.Name);
 
-        await LaunchClientAsync(result.Login.SessionId, result.Login.LaunchArguments);
+            App.AddNotification(App.GetText("Text.Session.AddressChanged"), true);
+
+            return false;
+        }
+
+        // The sign-in is final from here, so the sidebar says so even if the game then fails to start.
+        SaveRememberedUsername(_server.Account.Username ?? Username);
+
+        await _server.LaunchClientAsync(login.SessionId, login.LaunchArguments);
 
         return true;
     }
@@ -112,156 +138,11 @@ public partial class Login : Popup
             Warning = App.GetText("Text.Server.LocalHttpWarning");
     }
 
-    private void SaveRememberedUsername()
+    private void SaveRememberedUsername(string username)
     {
-        _server.Info.Username = RememberUsername && !string.IsNullOrEmpty(Username) ? Username : null;
+        _server.Info.Username = RememberUsername && !string.IsNullOrEmpty(username) ? username : null;
 
         Settings.Instance.Save();
         _server.NotifyAccountChanged();
-    }
-
-    private async Task LaunchClientAsync(string sessionId, string? serverArguments)
-    {
-        if (!Dx9Helper.IsInstalled())
-        {
-            await NotifyDirectX9MissingAsync();
-            return;
-        }
-
-        var arguments = LaunchArguments.Build(_server.Info.LoginServer, sessionId, Settings.Instance.Locale.ToString(), serverArguments);
-
-        // The folder that was checked, which may be one the player chose (ClientDirectoryOverride).
-        var workingDirectory = _server.ClientDirectory;
-        var executablePath = Path.Combine(workingDirectory, Constants.ClientExecutableName);
-
-        // Checked again here, right before starting it: the folder can change while the login popup is open.
-        if (!await _server.CheckClientPinAsync())
-            return;
-
-        var startInfo = new ProcessStartInfo
-        {
-            WorkingDirectory = workingDirectory,
-            UseShellExecute = false
-        };
-
-        // Platform-specific process startup logic
-        if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux) || RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
-        {
-            var winePath = WineHelper.GetPath();
-
-            if (string.IsNullOrEmpty(winePath))
-            {
-                App.AddNotification("Unable to launch the game, wine is not installed.", true);
-
-                return;
-            }
-
-            startInfo.FileName = winePath;
-            startInfo.ArgumentList.Add(Constants.ClientExecutableName);
-        }
-        else if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-        {
-            startInfo.FileName = executablePath;
-        }
-        else
-        {
-            App.AddNotification("Unable to launch the game, your operating system is not supported.", true);
-
-            return;
-        }
-
-        foreach (var argument in arguments)
-            startInfo.ArgumentList.Add(argument);
-
-        _server.Process = new Process
-        {
-            StartInfo = startInfo,
-            EnableRaisingEvents = true
-        };
-
-        _server.Process.Exited += _server.ClientProcessExited;
-
-        // If the game closes right away because it couldn't start its graphics, say so (Helpers/ClientCrash.cs).
-        var launchedUtc = DateTime.UtcNow;
-        var logPath = ClientCrash.LogPath(workingDirectory);
-        _server.Process.Exited += (_, _) => OnClientExited(launchedUtc, logPath);
-
-        try
-        {
-            _server.Process.Start();
-        }
-        catch (Exception ex)
-        {
-            App.AddNotification("An error occurred while launching the game. Please try again.", true);
-
-            _logger.Error(ex, "Failed to start the client process for server: {Name}.", _server.Info.Name);
-
-            _server.Process?.Dispose();
-            _server.Process = null;
-        }
-    }
-
-    /// <summary>
-    /// The game process ended. Off the UI thread (Exited is raised on the thread pool): reads the end of the client's log
-    /// only when the game ran briefly, then shows <see cref="NotEnoughResources"/> on the UI thread.
-    /// </summary>
-    private static void OnClientExited(DateTime launchedUtc, string logPath)
-    {
-        try
-        {
-            var ranFor = DateTime.UtcNow - launchedUtc;
-
-            if (ranFor >= ClientCrash.QuickExit || !ClientCrash.ShouldWarn(ranFor, ClientCrash.LogShowsDisplayFailure(logPath, launchedUtc)))
-                return;
-
-            LogManager.GetCurrentClassLogger().Warn("The game closed {seconds:0} s after Play: it couldn't start its graphics (G25).",
-                ranFor.TotalSeconds);
-
-            Dispatcher.UIThread.Post(ShowNotEnoughResources);
-        }
-        catch (Exception ex)
-        {
-            LogManager.GetCurrentClassLogger().Error(ex, "Failed to check why the game closed.");
-        }
-    }
-
-    private static void ShowNotEnoughResources()
-    {
-        var window = App.GetWindow();
-
-        if (window.WindowState == Avalonia.Controls.WindowState.Minimized)
-            window.WindowState = Avalonia.Controls.WindowState.Normal;
-
-        window.Activate();
-
-        // An open dialog isn't replaced (it may hold what the player was typing); the message goes to the
-        // notifications instead.
-        if (App.IsPopupOpen)
-            App.AddNotification(App.GetText("Text.Lodge.NoResources.Title"), true);
-        else
-            App.ShowPopup(new NotEnoughResources());
-    }
-
-    private async Task NotifyDirectX9MissingAsync()
-    {
-        App.AddNotification("Unable to launch the game, DirectX 9 is not available.", true);
-
-        await Task.Delay(500);
-
-        try
-        {
-            var window = App.GetWindow();
-
-            await window.Launcher.LaunchUriAsync(new Uri(Constants.DirectXDownloadUrl));
-        }
-        catch (Exception ex)
-        {
-            _logger.Error(ex, "Failed to open the DirectX download page automatically.");
-
-            App.AddNotification($"""
-                                 Could not open the DirectX download page.
-                                 Please open this URL manually: {Constants.DirectXDownloadUrl}
-                                 """, true);
-        }
     }
 }

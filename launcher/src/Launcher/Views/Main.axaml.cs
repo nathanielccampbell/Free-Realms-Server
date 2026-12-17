@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 
 using Avalonia;
@@ -118,6 +119,10 @@ public partial class Main : Window
         }
         else
         {
+            // Cancels the sign-ins this launcher holds in memory, so they don't count towards the server's limit of PCs
+            // until they expire. Waits a few seconds at most.
+            ViewModel.SignOutAllOnExit(TimeSpan.FromSeconds(3));
+
             base.OnClosing(e);
         }
     }

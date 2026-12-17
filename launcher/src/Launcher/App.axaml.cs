@@ -105,6 +105,9 @@ public partial class App : Application
 
                     await Task.Delay(500);
 
+                    // Restarting ends the process without closing the window, so sign-ins held in memory are cancelled here.
+                    app._main.SignOutAllOnExit(TimeSpan.FromSeconds(3));
+
                     _updateManager.ApplyUpdatesAndRestart(updateInfo);
                     return;
                 }
