@@ -421,7 +421,7 @@ public class AccountSessionTests
     public async Task A_wait_of_days_asks_for_the_password_instead()
     {
         var account = SignedIn();
-        var (client, _) = Client(_ =>
+        var (client, stub) = Client(_ =>
         {
             var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
             response.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromDays(2));
@@ -432,6 +432,11 @@ public class AccountSessionTests
 
         Assert.AreEqual(SessionOutcome.SignInEnded, trade.Outcome);
         Assert.IsFalse(account.IsSignedIn);
+
+        // The token it lets go is cancelled at the address that issued it, not left valid for hours.
+        Assert.AreEqual(2, stub.Sent.Count);
+        StringAssert.EndsWith(stub.Sent[1].Url, "/logout");
+        StringAssert.StartsWith(stub.Sent[1].Url, BaseUrl.TrimEnd('/'));
     }
 
     [TestMethod]

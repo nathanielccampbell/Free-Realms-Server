@@ -256,8 +256,11 @@ public sealed class AccountSession
                     return new SessionTrade { Outcome = SessionOutcome.TryLater, Result = result, RetryAfter = result.RetryAfter };
 
                 case WebApiStatus.TooManyAttempts:
-                    // This PC traded too often lately and has to wait for days. The password works at once.
+                    // This PC traded too often lately and has to wait for days. The password works at once. The token is
+                    // let go either way (dropped here, or already by a sign-out during the trade), so it is cancelled at
+                    // its issuer rather than left valid for hours.
                     DropIf(generation);
+                    await new PendingLogout(issuerUrl, token).SendAsync(httpClient, cancellationToken).ConfigureAwait(false);
 
                     return new SessionTrade { Outcome = SessionOutcome.SignInEnded, Result = result };
 
