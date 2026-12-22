@@ -53,6 +53,7 @@ public class WebAPIOptions
 /// <summary>Per-client-address request limits. Behind a proxy the address comes from <c>X-Forwarded-For</c>.</summary>
 public class RateLimitOptions
 {
+    /// <summary><c>POST /login</c> and <c>POST /password</c> together: both check a password.</summary>
     public int LoginPerMinute { get; set; } = 10;
 
     public int RegisterPerHour { get; set; } = 5;
@@ -65,9 +66,6 @@ public class RateLimitOptions
     public int SessionPerMinute { get; set; } = 10;
 
     public int LogoutPerMinute { get; set; } = 10;
-
-    /// <summary><c>POST /password</c>. Wrong old passwords are also counted by the login lockout, shared with <c>/login</c>.</summary>
-    public int PasswordPerMinute { get; set; } = 10;
 }
 
 /// <summary>

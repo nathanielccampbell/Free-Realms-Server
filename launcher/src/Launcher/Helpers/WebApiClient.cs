@@ -158,6 +158,13 @@ public static class WebApiClient
             // HttpClient's timeout.
             return new WebApiResult { Status = WebApiStatus.ServerDown };
         }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // Any server a player adds answers these, and an answer can be malformed in ways no list here foresees
+            // (an address that is no URL, a charset that doesn't exist). Whatever it is, it is an answer the
+            // launcher can't use, never an exception for the dialog that asked.
+            return new WebApiResult { Status = WebApiStatus.Unexpected };
+        }
     }
 
     internal static async Task<WebApiResult> ReadAsync(HttpResponseMessage response, WebApiCall call, DateTimeOffset now, CancellationToken cancellationToken = default)
@@ -252,6 +259,10 @@ public static class WebApiClient
         return null;
     }
 
+    /// <summary>The server's own validation messages are shown to the player: a few short lines, whatever it sent.</summary>
+    private const int MaxProblemErrors = 8;
+    private const int MaxProblemErrorLength = 200;
+
     /// <summary>
     /// Reads the field errors of an ASP.NET validation problem (<c>{"errors": {"Username": ["..."]}}</c>).
     /// </summary>
@@ -261,7 +272,8 @@ public static class WebApiClient
         {
             using var document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
 
-            if (!document.RootElement.TryGetProperty("errors", out var errors) || errors.ValueKind != JsonValueKind.Object)
+            if (document.RootElement.ValueKind != JsonValueKind.Object
+                || !document.RootElement.TryGetProperty("errors", out var errors) || errors.ValueKind != JsonValueKind.Object)
                 return [];
 
             return errors.EnumerateObject()
@@ -270,9 +282,11 @@ public static class WebApiClient
                 .Where(x => x.ValueKind == JsonValueKind.String)
                 .Select(x => x.GetString()!)
                 .Distinct()
+                .Take(MaxProblemErrors)
+                .Select(x => x.Length > MaxProblemErrorLength ? x[..MaxProblemErrorLength] : x)
                 .ToList();
         }
-        catch (JsonException)
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException or NotSupportedException)
         {
             return [];
         }

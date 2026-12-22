@@ -197,6 +197,10 @@ public partial class App : Application
         {
             // Catch this, because it's a fire and forget method, to prevent crashes.
             Debug.WriteLine(ex);
+
+            // And let go of the dialog: left "in progress" it could be neither closed nor replaced.
+            if (Current is App { _main.Popup: { } popup })
+                popup.InProgress = false;
         }
     }
 

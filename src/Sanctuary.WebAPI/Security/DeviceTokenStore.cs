@@ -230,6 +230,16 @@ public sealed class DeviceTokenStore
             if (!MayRetry(presented, successor, now, options))
             {
                 await RevokeFamilyAsync(dbContext, presented.FamilyId, now, cancellationToken);
+
+                // Two parties hold the chain, and one of them may just have been given a game session: that goes too.
+                var reusedBy = presented.UserId;
+
+                await dbContext.Users
+                    .Where(x => x.Id == reusedBy)
+                    .ExecuteUpdateAsync(x => x
+                        .SetProperty(u => u.Session, (string?)null)
+                        .SetProperty(u => u.SessionCreated, (DateTimeOffset?)null), cancellationToken);
+
                 await transaction.CommitAsync(cancellationToken);
 
                 _logger.LogWarning("Device token reused after it was replaced, so its whole family is revoked. ( Family: {FamilyId}, User: {UserId}, Address: {Address} )",
@@ -486,6 +496,14 @@ public sealed class DeviceTokenStore
         }
 
         return deleted;
+    }
+
+    /// <summary>Revokes the one family a sign-in just made, when that sign-in turns out not to stand.</summary>
+    public async Task RevokeSignInAsync(DatabaseContext dbContext, ulong userId, Guid familyId, string why, CancellationToken cancellationToken)
+    {
+        await RevokeFamilyAsync(dbContext, familyId, UtcNow(), cancellationToken);
+
+        _logger.LogInformation("Device token family revoked, {Why}. ( Family: {FamilyId}, User: {UserId} )", why, familyId, userId);
     }
 
     private static Task<int> RevokeFamilyAsync(DatabaseContext dbContext, Guid familyId, DateTime now, CancellationToken cancellationToken)

@@ -27,6 +27,9 @@ namespace Sanctuary.WebAPI.Endpoints;
 
 public static class AuthEndpoints
 {
+    /// <summary>How much of a password bcrypt reads. Passwords are ASCII (registration's rule), so characters are bytes.</summary>
+    private const int BcryptLength = 72;
+
     /// <summary>Login and register bodies are two short strings; nothing legitimate comes close.</summary>
     private const long MaxRequestBytes = 4 * 1024;
 
@@ -49,8 +52,9 @@ public static class AuthEndpoints
             .RequireRateLimiting(RateLimiting.RegisterPolicy)
             .WithMetadata(new RequestSizeLimitAttribute(MaxRequestBytes));
 
+        // /login's own limit, not one beside it: both check a password, so together they get what /login gets.
         app.MapPost("/password", PasswordHandlerAsync)
-            .RequireRateLimiting(RateLimiting.PasswordPolicy)
+            .RequireRateLimiting(RateLimiting.LoginPolicy)
             .WithMetadata(new RequestSizeLimitAttribute(MaxRequestBytes));
     }
 
@@ -151,15 +155,30 @@ public static class AuthEndpoints
         // Asked for by whoever just typed the right password: every other PC's sign-in ends here, before this
         // login's own token (if it asks for one) is made.
         if (request.SignOutOthers)
+        {
+            // Not on the word of a password that was changed while it was being checked (the full check is below).
+            if (!await dbContext.Users.AsNoTracking().AnyAsync(x => x.Id == dbUser.Id && x.Password == dbUser.Password, cancellationToken))
+                return Results.Unauthorized();
+
             await deviceTokens.RevokeAllAsync(dbContext, dbUser.Id, "asked for at a password sign-in", cancellationToken);
+        }
+
+        // The hash the password was just checked against, to see below that it is still the account's.
+        var checkedPassword = dbUser.Password;
 
         StartSession(dbUser);
 
         // Saved with the session, so a login never hands out a token that isn't stored.
         string? deviceToken = null;
+        Guid? deviceFamily = null;
 
         if (deviceKind is not null)
-            dbContext.DeviceTokens.Add(deviceTokens.Create(dbUser.Id, deviceKind.Value, request.Label, options.DeviceTokens, out deviceToken));
+        {
+            var created = deviceTokens.Create(dbUser.Id, deviceKind.Value, request.Label, options.DeviceTokens, out deviceToken);
+
+            deviceFamily = created.FamilyId;
+            dbContext.DeviceTokens.Add(created);
+        }
 
         if (await dbContext.SaveChangesAsync(cancellationToken) <= 0)
         {
@@ -168,17 +187,38 @@ public static class AuthEndpoints
             return Results.InternalServerError();
         }
 
+        // The account as it is now that the session and token are stored. A password change or a ban that landed
+        // while this login was being answered signed the account out before they existed, so they are checked again:
+        // what was just made must not outlive either. (Both write the account's row, as the save above did, so one of
+        // the two always sees the other.)
+        var now = await dbContext.Users
+            .AsNoTracking()
+            .Where(x => x.Id == dbUser.Id)
+            .Select(x => new { x.Password, x.LockedUntil })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (now is null || !string.Equals(now.Password, checkedPassword, StringComparison.Ordinal))
+        {
+            // Only the session this login stored: the account's owner may have signed in again since.
+            var session = dbUser.Session;
+
+            await dbContext.Users
+                .Where(x => x.Id == dbUser.Id && x.Session == session)
+                .ExecuteUpdateAsync(x => x
+                    .SetProperty(u => u.Session, (string?)null)
+                    .SetProperty(u => u.SessionCreated, (DateTimeOffset?)null), cancellationToken);
+
+            if (deviceFamily is not null)
+                await deviceTokens.RevokeSignInAsync(dbContext, dbUser.Id, deviceFamily.Value, "its password was changed during the sign-in", cancellationToken);
+
+            _logger.LogWarning("Login failed, the password was changed meanwhile for username: {Username}", PacketLog.Text(request.Username, 64));
+
+            return Results.Unauthorized();
+        }
+
         if (deviceToken is not null)
         {
-            // A ban set while this login was being answered signed the account out before this token existed. Read
-            // again, so the token just made doesn't slip past it.
-            var lockedUntil = await dbContext.Users
-                .AsNoTracking()
-                .Where(x => x.Id == dbUser.Id)
-                .Select(x => x.LockedUntil)
-                .FirstOrDefaultAsync(cancellationToken);
-
-            if (lockedUntil > DateTimeOffset.UtcNow)
+            if (now.LockedUntil > DateTimeOffset.UtcNow)
             {
                 await deviceTokens.RevokeAllAsync(dbContext, dbUser.Id, "the account was banned during a sign-in", cancellationToken);
 
@@ -224,6 +264,14 @@ public static class AuthEndpoints
         // Said before anything is looked up: it tells whoever sent it nothing about the account.
         if (string.Equals(request.OldPassword, request.NewPassword, StringComparison.Ordinal))
             return Results.ValidationProblem(new Dictionary<string, string[]> { [nameof(request.NewPassword)] = ["The new password must be different from the old one."] });
+
+        // Only the first 72 characters of a password count (bcrypt reads no more), so a new one that starts like the
+        // old one for that long would be stored as the same password, and the old one would go on working.
+        if (request.OldPassword.Length >= BcryptLength && request.NewPassword.Length >= BcryptLength
+            && string.CompareOrdinal(request.OldPassword, 0, request.NewPassword, 0, BcryptLength) == 0)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { [nameof(request.NewPassword)] = ["The new password must differ from the old one within its first 72 characters."] });
+        }
 
         // Everything up to the password check is /login's, step for step (see there for why).
         request.Username = AccountNames.TrimTrailingSpaces(request.Username);
@@ -325,7 +373,7 @@ public static class AuthEndpoints
             return Results.Unauthorized();
         }
 
-        logger.LogInformation("Password changed. ( User: {UserId} )", dbUser.Id);
+        logger.LogInformation("Password changed. ( User: {UserId}, Address: {Address} )", dbUser.Id, address);
 
         return Results.NoContent();
     }

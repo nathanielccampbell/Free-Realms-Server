@@ -32,7 +32,7 @@ public partial class Popup : ObservableValidator
     [RelayCommand]
     public void Cancel() => App.CancelPopup();
 
-    public bool Validate()
+    public virtual bool Validate()
     {
         ValidateAllProperties();
 

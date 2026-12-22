@@ -11,13 +11,10 @@ using NLog;
 
 namespace Launcher.ViewModels;
 
-public partial class Register : Popup
+public partial class Register : PasswordPopup
 {
     private readonly Server _server;
     private readonly Logger _logger = LogManager.GetCurrentClassLogger();
-
-    [ObservableProperty]
-    private string? warning;
 
     [ObservableProperty]
     [NotifyDataErrorInfo]
@@ -48,14 +45,12 @@ public partial class Register : Popup
 
     public override string Title => App.GetText("Text.Lodge.Register.Title");
 
-    public override string? Subtitle => App.GetText("Text.Lodge.Register.Subtitle", _server.Info.Name);
+    public override string? Subtitle => App.GetText("Text.Lodge.Register.Subtitle", Target);
 
-    public Register(Server server, bool fromSignIn = false)
+    public Register(Server server, bool fromSignIn = false) : base(server.Info)
     {
         _server = server;
         _fromSignIn = fromSignIn;
-
-        AddSecureWarning();
     }
 
     /// <summary>
@@ -90,9 +85,9 @@ public partial class Register : Popup
     {
         ProgressDescription = App.GetText("Text.Register.Loading");
 
-        using var httpClient = HttpHelper.CreateHttpClient();
+        using var httpClient = HttpHelper.CreateWebApiHttpClient();
 
-        var result = await WebApiClient.RegisterAsync(httpClient, _server.Info.WebApiUrl, Username, Password);
+        var result = await WebApiClient.RegisterAsync(httpClient, WebApiUrl, Username, Password);
 
         if (result.Status != WebApiStatus.Ok)
         {
@@ -112,13 +107,5 @@ public partial class Register : Popup
         App.AddNotification(App.GetText("Text.Register.Success"));
 
         return true;
-    }
-
-    private void AddSecureWarning()
-    {
-        if (!TransportPolicy.IsAllowed(_server.Info.WebApiUrl))
-            Warning = App.GetText("Text.WebApi.Insecure");
-        else if (Uri.TryCreate(_server.Info.WebApiUrl, UriKind.Absolute, out var webApiUrl) && webApiUrl.Scheme != Uri.UriSchemeHttps)
-            Warning = App.GetText("Text.Server.LocalHttpWarning");
     }
 }

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -51,6 +52,28 @@ public sealed class ChangePasswordTests
 
         Assert.IsTrue(dialog.Validate());
         Assert.IsFalse(dialog.HasErrors);
+    }
+
+    [TestMethod]
+    public void An_address_that_changes_while_the_dialog_is_open_is_shown_before_anything_is_sent_to_it()
+    {
+        // The same for Sign in and Create an account (PasswordPopup), which need the running app.
+        var info = Info();
+        var dialog = new ChangePassword(info) { OldPassword = "old-pass", NewPassword = "new-pass", ConfirmPassword = "new-pass" };
+        var redrawn = new List<string?>();
+
+        Assert.AreEqual("Example (play.example.com)", dialog.Target);
+
+        // A manifest refresh lands while the player types.
+        dialog.PropertyChanged += (_, change) => redrawn.Add(change.PropertyName);
+        info.WebApiUrl = "https://elsewhere.example";
+
+        Assert.IsFalse(dialog.Validate(), "sent to an address the player never saw");
+        Assert.AreEqual("Example (elsewhere.example)", dialog.Target);
+        Assert.AreEqual(PasswordPopup.AddressChanged, dialog.Warning);
+        CollectionAssert.Contains(redrawn, nameof(ChangePassword.Subtitle));
+
+        Assert.IsTrue(dialog.Validate(), "the player has seen it now");
     }
 
     [TestMethod]

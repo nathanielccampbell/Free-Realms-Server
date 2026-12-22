@@ -34,6 +34,7 @@
   <x:String x:Key="Text.Lodge.AddServer" xml:space="preserve">Add a server</x:String>
   <x:String x:Key="Text.Lodge.NotSignedIn" xml:space="preserve">Not signed in</x:String>
   <x:String x:Key="Text.Lodge.SignIn" xml:space="preserve">Sign in</x:String>
+  <x:String x:Key="Text.Lodge.SignIn.Subtitle" xml:space="preserve">To {0}.</x:String>
   <x:String x:Key="Text.Lodge.Register" xml:space="preserve">Register</x:String>
   <x:String x:Key="Text.Lodge.SignOut" xml:space="preserve">Sign out</x:String>
   <x:String x:Key="Text.Lodge.SignOut.Tooltip" xml:space="preserve">Sign out of this server on this PC. Play will ask for your password again</x:String>
@@ -73,7 +74,7 @@
   <x:String x:Key="Text.Lodge.ChangePassword" xml:space="preserve">Change password</x:String>
   <x:String x:Key="Text.Lodge.ChangePassword.Tooltip" xml:space="preserve">Choose a new password. This signs you out on every PC.</x:String>
   <x:String x:Key="Text.Lodge.ChangePassword.Title" xml:space="preserve">Change password</x:String>
-  <x:String x:Key="Text.Lodge.ChangePassword.Subtitle" xml:space="preserve">For your account on {0}.</x:String>
+  <x:String x:Key="Text.Lodge.ChangePassword.Subtitle" xml:space="preserve">On {0}.</x:String>
   <x:String x:Key="Text.Lodge.ChangePassword.Note" xml:space="preserve">This signs your account out on every PC, this one included. Sign in again with the new password.</x:String>
   <x:String x:Key="Text.Lodge.ChangePassword.Button" xml:space="preserve">Change password</x:String>
   <x:String x:Key="Text.Lodge.OldPassword" xml:space="preserve">Old password</x:String>

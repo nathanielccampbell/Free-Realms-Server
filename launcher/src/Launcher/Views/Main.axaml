@@ -341,9 +341,10 @@
               <Panel>
                 <StackPanel Spacing="16">
 
-                  <!-- Title, and an optional line under it. The right margin keeps it clear of Close. -->
-                  <StackPanel Margin="0,0,36,0" Spacing="6">
-                    <TextBlock FontFamily="{StaticResource FontDisplay}"
+                  <!-- Title, and an optional line under it. The right margin keeps the title clear of Close. -->
+                  <StackPanel Spacing="6">
+                    <TextBlock Margin="0,0,36,0"
+                               FontFamily="{StaticResource FontDisplay}"
                                FontSize="34"
                                FontWeight="Bold"
                                Foreground="{StaticResource Color.Text.Primary}"

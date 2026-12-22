@@ -389,24 +389,86 @@ public class PasswordChangeTests
     }
 
     [TestMethod]
-    public async Task PasswordChangeIsRateLimitedPerAddress()
+    public async Task PasswordChangeIsRateLimitedPerAddressTogetherWithLogin()
     {
-        using var host = new WebAPIHost(new() { ["WebAPI:RateLimits:PasswordPerMinute"] = "2" });
+        // One allowance for both: each checks a password, so /password must not be a second set of tries.
+        using var host = new WebAPIHost(new() { ["WebAPI:RateLimits:LoginPerMinute"] = "2" });
         await host.StartAsync();
 
-        for (var i = 0; i < 2; i++)
-        {
-            using var allowed = await ChangeAsync(host, "alice", "wrong-password");
+        using (var change = await ChangeAsync(host, "alice", "wrong-password"))
+            Assert.AreEqual(HttpStatusCode.Unauthorized, change.StatusCode);
 
-            Assert.AreEqual(HttpStatusCode.Unauthorized, allowed.StatusCode);
-        }
+        using (var login = await host.LoginAsync("alice", "wrong-password"))
+            Assert.AreEqual(HttpStatusCode.Unauthorized, login.StatusCode);
 
         using var limited = await ChangeAsync(host, "alice", "wrong-password");
+        using var limitedLogin = await host.LoginAsync("alice", "wrong-password");
         using var otherAddress = await ChangeAsync(host, "alice", "wrong-password", address: "198.51.100.99");
 
         Assert.AreEqual((HttpStatusCode)429, limited.StatusCode);
         Assert.IsNotNull(limited.Headers.RetryAfter?.Delta);
+        Assert.AreEqual((HttpStatusCode)429, limitedLogin.StatusCode);
         Assert.AreEqual(HttpStatusCode.Unauthorized, otherAddress.StatusCode);
+    }
+
+    [TestMethod]
+    public async Task ANewPasswordThatStartsLikeTheOldForSeventyTwoCharactersIsRefused()
+    {
+        // Only the first 72 characters of a password count, so this "change" would leave the old password working.
+        using var host = new WebAPIHost();
+        await host.StartAsync();
+
+        var first = new string('a', 72) + "-first";
+        var second = new string('a', 72) + "-second";
+
+        using (var toLong = await ChangeAsync(host, "alice", WebAPIHost.Password, first))
+            Assert.AreEqual(HttpStatusCode.NoContent, toLong.StatusCode);
+
+        using (var same = await ChangeAsync(host, "alice", first, second))
+            Assert.AreEqual(HttpStatusCode.BadRequest, same.StatusCode);
+
+        // Refused before any lookup, so it says nothing about the account: an unknown name is answered the same.
+        using (var unknown = await ChangeAsync(host, "nobody", first, second))
+            Assert.AreEqual(HttpStatusCode.BadRequest, unknown.StatusCode);
+
+        using (var different = await ChangeAsync(host, "alice", first, new string('b', 72) + "-second"))
+            Assert.AreEqual(HttpStatusCode.NoContent, different.StatusCode);
+    }
+
+    [TestMethod]
+    public async Task ASignInFromBeforeAPasswordChangeNoLongerStands()
+    {
+        // What the Login server asks before it acts again for a game client that signed in earlier (AccountSignIn).
+        using var host = new WebAPIHost();
+        await host.StartAsync();
+
+        ulong userId;
+        string passwordAtSignIn;
+
+        await using (var dbContext = await host.CreateDbContextAsync())
+        {
+            var alice = await dbContext.Users.AsNoTracking().SingleAsync(x => x.Username == "alice");
+
+            userId = alice.Id;
+            passwordAtSignIn = alice.Password;
+
+            Assert.IsTrue(Sanctuary.Database.AccountSignIn.StillStands(dbContext, userId, passwordAtSignIn));
+            Assert.IsFalse(Sanctuary.Database.AccountSignIn.StillStands(dbContext, userId, null));
+            Assert.IsFalse(Sanctuary.Database.AccountSignIn.StillStands(dbContext, 0, passwordAtSignIn));
+            Assert.IsFalse(Sanctuary.Database.AccountSignIn.StillStands(dbContext, userId, passwordAtSignIn.ToUpperInvariant()), "compared exactly");
+        }
+
+        using (var change = await ChangeAsync(host, "alice", WebAPIHost.Password))
+            Assert.AreEqual(HttpStatusCode.NoContent, change.StatusCode);
+
+        await using (var dbContext = await host.CreateDbContextAsync())
+        {
+            Assert.IsFalse(Sanctuary.Database.AccountSignIn.StillStands(dbContext, userId, passwordAtSignIn));
+
+            var now = (await dbContext.Users.AsNoTracking().SingleAsync(x => x.Id == userId)).Password;
+
+            Assert.IsTrue(Sanctuary.Database.AccountSignIn.StillStands(dbContext, userId, now), "a sign-in made after the change stands");
+        }
     }
 
     [TestMethod]

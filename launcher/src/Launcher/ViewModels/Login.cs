@@ -1,5 +1,4 @@
-﻿using System;
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 using System.Threading.Tasks;
 
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -12,13 +11,10 @@ using NLog;
 
 namespace Launcher.ViewModels;
 
-public partial class Login : Popup
+public partial class Login : PasswordPopup
 {
     private readonly Server _server;
     private readonly Logger _logger = LogManager.GetCurrentClassLogger();
-
-    [ObservableProperty]
-    private string? warning;
 
     [Required]
     [ObservableProperty]
@@ -49,15 +45,15 @@ public partial class Login : Popup
 
     public override string Title => App.GetText("Text.Lodge.SignIn");
 
+    public override string? Subtitle => App.GetText("Text.Lodge.SignIn.Subtitle", Target);
+
     /// <param name="notice">Why the dialog opened, when it isn't the player's own sign-in.</param>
     /// <param name="usernameHint">Filled in when the player didn't ask to have their name remembered.</param>
-    public Login(Server server, string? notice = null, string? usernameHint = null)
+    public Login(Server server, string? notice = null, string? usernameHint = null) : base(server.Info)
     {
         _server = server;
 
         Notice = notice;
-
-        AddSecureWarning();
 
         RememberUsername = _server.Info.RememberUsername;
         Username = RememberUsername ? _server.Info.Username ?? string.Empty : usernameHint ?? string.Empty;
@@ -85,14 +81,13 @@ public partial class Login : Popup
     {
         ProgressDescription = App.GetText("Text.Login.Loading");
 
-        // Read once: the token this sign-in brings is bound to the address it was asked of, even if a manifest refresh
-        // rewrites the server's address while the request is on its way.
-        var issuingUrl = _server.Info.WebApiUrl;
+        // The address the dialog shows. The token this sign-in brings is bound to it, even if a manifest refresh rewrites
+        // the server's address while the request is on its way.
+        var issuingUrl = WebApiUrl;
 
-        using var loginClient = HttpHelper.CreateHttpClient();
-
-        // No redirects for anything that carries a token.
-        using var tokenClient = HttpHelper.CreateHttpClient(followRedirects: false);
+        // No redirects for anything that carries the password or a token.
+        using var loginClient = HttpHelper.CreateWebApiHttpClient();
+        using var tokenClient = HttpHelper.CreateWebApiHttpClient();
 
         var attempt = await SignInFlow.LoginAndBindAsync(loginClient, tokenClient, _server.Account, issuingUrl,
             () => _server.Info.WebApiUrl, Username, Password, SignOutOthers);
@@ -128,14 +123,6 @@ public partial class Login : Popup
         await _server.LaunchClientAsync(login.SessionId, login.LaunchArguments);
 
         return true;
-    }
-
-    private void AddSecureWarning()
-    {
-        if (!TransportPolicy.IsAllowed(_server.Info.WebApiUrl))
-            Warning = App.GetText("Text.WebApi.Insecure");
-        else if (Uri.TryCreate(_server.Info.WebApiUrl, UriKind.Absolute, out var webApiUrl) && webApiUrl.Scheme != Uri.UriSchemeHttps)
-            Warning = App.GetText("Text.Server.LocalHttpWarning");
     }
 
     private void SaveRememberedUsername(string username)

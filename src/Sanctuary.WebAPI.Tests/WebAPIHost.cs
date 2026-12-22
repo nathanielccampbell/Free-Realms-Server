@@ -68,6 +68,9 @@ internal sealed class WebAPIHost : WebApplicationFactory<Program>
     /// <summary>Makes this host's next commit go wrong. Sqlite only: on MariaDB the database setup is exactly the live one.</summary>
     public FailingCommit FailingCommit { get; } = new();
 
+    /// <summary>Lets something else happen in the middle of this host's next sign-in. Sqlite only, for the same reason.</summary>
+    public Interruption Interruption { get; } = new();
+
     /// <summary>Every log line the host wrote, at every level, when it was made with <c>captureLogs</c>. Null otherwise.</summary>
     public CapturedLogs? Logs { get; }
 
@@ -94,7 +97,6 @@ internal sealed class WebAPIHost : WebApplicationFactory<Program>
             ["WebAPI:RateLimits:ImagePerMinute"] = "1000",
             ["WebAPI:RateLimits:SessionPerMinute"] = "1000",
             ["WebAPI:RateLimits:LogoutPerMinute"] = "1000",
-            ["WebAPI:RateLimits:PasswordPerMinute"] = "1000",
             // Off unless set (DeviceTokenOptions.Enabled); the tests about turning them off say so themselves.
             ["WebAPI:DeviceTokens:Enabled"] = "true",
         };
@@ -147,7 +149,7 @@ internal sealed class WebAPIHost : WebApplicationFactory<Program>
     {
         return new DbContextOptionsBuilder<DatabaseContext>()
             .UseSqlite(SqliteConnectionString, sqlite => sqlite.ExecutionStrategy(dependencies => new OneRetry(dependencies)))
-            .AddInterceptors(FailingCommit)
+            .AddInterceptors(FailingCommit, Interruption)
             .Options;
     }
 
@@ -388,6 +390,55 @@ internal sealed class FailingCommit : DbTransactionInterceptor
         Interlocked.Increment(ref _failures);
 
         throw new TimeoutException("A commit failed on purpose (FailingCommit).");
+    }
+}
+
+/// <summary>
+/// Runs something in the middle of a request: once it has read an account by its name, right before it uses the database
+/// again. The request checks the password in between, which is where another request can overtake it.
+/// </summary>
+internal sealed class Interruption : IDbCommandInterceptor, IDbTransactionInterceptor
+{
+    private Func<Task>? _what;
+    private bool _accountIsRead;
+
+    public void AfterTheAccountIsRead(Func<Task> what) => _what = what;
+
+    public async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+    {
+        if (_accountIsRead)
+            await RunAsync();
+        else if (_what is not null)
+            _accountIsRead = command.CommandText.Contains("\"Username\" = @", StringComparison.Ordinal);
+
+        return result;
+    }
+
+    public async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+    {
+        if (_accountIsRead)
+            await RunAsync();
+
+        return result;
+    }
+
+    public async ValueTask<InterceptionResult<DbTransaction>> TransactionStartingAsync(DbConnection connection, TransactionStartingEventData eventData, InterceptionResult<DbTransaction> result, CancellationToken cancellationToken = default)
+    {
+        if (_accountIsRead)
+            await RunAsync();
+
+        return result;
+    }
+
+    private async Task RunAsync()
+    {
+        var what = _what!;
+
+        // Once only: what it runs reads accounts too.
+        _what = null;
+        _accountIsRead = false;
+
+        await what();
     }
 }
 

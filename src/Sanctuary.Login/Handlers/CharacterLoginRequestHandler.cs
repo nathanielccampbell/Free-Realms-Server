@@ -102,6 +102,9 @@ public static class CharacterLoginRequestHandler
 
         using var dbContext = _dbContextFactory.CreateDbContext();
 
+        if (!connection.StillSignedIn(dbContext))
+            return true;
+
         var character = dbContext.Characters.SingleOrDefault(x => x.UserId == connection.UserId && x.Id == GuidHelper.GetPlayerId(packet.EntityKey));
 
         if (character is null)
@@ -270,6 +273,10 @@ public static class CharacterLoginRequestHandler
         try
         {
             using var dbContext = _dbContextFactory.CreateDbContext();
+
+            // A held login is let in later, from the main loop: the password may have been changed while it waited.
+            if (!connection.StillSignedIn(dbContext))
+                return;
 
             updated = dbContext.Characters
                 .Where(x => x.Id == characterId)

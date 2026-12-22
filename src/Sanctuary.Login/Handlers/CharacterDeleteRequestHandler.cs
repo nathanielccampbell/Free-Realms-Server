@@ -50,6 +50,9 @@ public static class CharacterDeleteRequestHandler
 
         using var dbContext = _dbContextFactory.CreateDbContext();
 
+        if (!connection.StillSignedIn(dbContext))
+            return true;
+
         var character = dbContext.Characters.SingleOrDefault(x => x.UserId == connection.UserId && x.Id == GuidHelper.GetPlayerId(packet.EntityKey));
 
         if (character is null)

@@ -46,6 +46,9 @@ public static class CharacterSelectInfoRequestHandler
 
         using var dbContext = _dbContextFactory.CreateDbContext();
 
+        if (!connection.StillSignedIn(dbContext))
+            return true;
+
         var characters = dbContext.Characters
             .AsNoTracking()
             .Where(x => x.UserId == connection.UserId)

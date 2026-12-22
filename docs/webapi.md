@@ -9,12 +9,12 @@ VPS, and what the launcher (task 12) must expect.
 
 | Endpoint | Limit | Default | Answer when hit |
 |---|---|---|---|
-| `POST /login` | Requests per client address | 10 a minute | `429` + `Retry-After` |
+| `POST /login` | Requests per client address, together with `/password` | 10 a minute | `429` + `Retry-After` |
 | `POST /login` | Failed logins from one address on one account | locked after 5; 1 min, doubling per further failure, at most 15 min | `429` + `Retry-After` |
 | `POST /login` | Failed logins on one account from all addresses | locked for 15 min after 20 within 15 min, **except** for addresses that logged into it before | `429` + `Retry-After` |
 | `POST /register` | Requests per client address | 5 an hour | `429` + `Retry-After` |
 | `POST /login`, `/register` | Body size | 4 KiB; username ≤ 50, password ≤ 100 characters | `413` or `400` |
-| `POST /password` | Requests per client address | 10 a minute | `429` + `Retry-After` |
+| `POST /password` | Requests per client address, counted with `/login`'s (both check a password) | 10 a minute for the two | `429` + `Retry-After` |
 | `POST /password` | A wrong old password counts as a failed login, in the same lockouts as `/login` (rows above) | — | `429` + `Retry-After` |
 | `POST /password` | Body size; new password 6–100 ASCII characters, as at registration | 4 KiB | `413` or `400` |
 | `POST /session` | Requests per client address | 10 a minute | `429` + `Retry-After` |
@@ -84,6 +84,13 @@ can cancel. The design and the reasons are in `project-notes/launcher-saved-logi
   already running.
 - **Changing the password** (`POST /password`) revokes every token the account has, in the same transaction that
   stores the new password, and clears `Users.Session`. A staff reset does the same by hand ("Staff password reset").
+  Two more things end with it. A `/login` that was being answered while the password changed reads the account
+  again after storing its session and token, and takes both back (`401`). And a game client that signed in earlier
+  and still sits at character select is signed out the next time it asks the Login server for anything: the Login
+  server keeps the password hash each connection signed in with and compares (`AccountSignIn`). A player who is
+  already in the world plays on until they leave it.
+- **A reused token also ends the game session** that the account's last exchange was given, since one of the two
+  holders got it.
 - **Lockouts.** A refused token never counts as a failed login, so a stale launcher can't lock its player out.
 - **Replaced tokens are remembered for at least `ReplacedRetention`** (30 days) after they were replaced, so that
   a copy still cancels the family when either holder uses an old token in that time. After that the next purge
@@ -177,9 +184,8 @@ environment variables with `__` for `:` (for example `WebAPI__RateLimits__LoginP
 | `StatusLoginServer` | `127.0.0.1:20042` | The Login server that `/status` and `/status.json` ask, as the launcher does. `sanctuary.login:20042` in Docker Compose |
 | `StatusTimeout` / `StatusCacheDuration` | `00:00:02` / `00:00:10` | How long `/status` waits for Login, and how long one answer is reused so the page can't flood Login |
 | `TrustedProxies` | loopback | Extra proxy addresses or CIDR ranges whose `X-Forwarded-For` is believed, for example `172.16.0.0/12` for Docker |
-| `RateLimits:LoginPerMinute` / `RegisterPerHour` / `ImagePerMinute` / `StatusPerMinute` | 10 / 5 / 6 / 30 | Per-address request limits |
+| `RateLimits:LoginPerMinute` / `RegisterPerHour` / `ImagePerMinute` / `StatusPerMinute` | 10 / 5 / 6 / 30 | Per-address request limits. `LoginPerMinute` is for `/login` and `/password` together |
 | `RateLimits:SessionPerMinute` / `LogoutPerMinute` | 10 / 10 | Per-address request limits for `/session` (one per Play) and `/logout` |
-| `RateLimits:PasswordPerMinute` | 10 | Per-address request limit for `/password`. Wrong old passwords also count in `LoginLockout` |
 | `DeviceTokens:Enabled` | `false` | The switch, off until set (see Device tokens) |
 | `DeviceTokens:MemoryLifetime` | `12:00:00` | How long a `"memory"` family lasts after the password was typed |
 | `DeviceTokens:SavedIdleLifetime` | `30.00:00:00` | A `"saved"` token is refused after going unused this long |
@@ -290,15 +296,15 @@ the account out of every other PC first (offer it as "Sign out my other PCs")
 
 | Status | Meaning | Show the player |
 |---|---|---|
-| 204 | Changed. Every PC the account was signed in on is signed out (every device token is revoked), and a game session that was already handed out no longer works. A game that is already running goes on | "Password changed. You are signed out everywhere: sign in with the new password" |
-| 400 | Validation problem: the new password isn't 6–100 ASCII characters, or is the same as the old one | The messages |
+| 204 | Changed. Every PC the account was signed in on is signed out (every device token is revoked), and a game session that was already handed out no longer works. A game client waiting at character select is signed out at its next step. A game already in the world goes on | "Password changed. You are signed out everywhere: sign in with the new password" |
+| 400 | Validation problem: the new password isn't 6–100 ASCII characters, is the same as the old one, or starts like it for 72 characters (only the first 72 count) | The messages |
 | 401 | Wrong username or old password (deliberately not saying which). Counts as a failed login | "Wrong username or password" |
 | 403 | Account banned (the account is signed out on every PC, as at `/login`) | "This account is banned" |
 | 429 | Too many attempts: locked out (shared with `/login`) or rate-limited. `Retry-After` in seconds | "Too many attempts, try again in N minutes". Don't retry automatically |
 | 5xx, no answer | Server down | "Can't reach the server". Whether it was changed is unknown: try the new password at sign-in, then the old |
 
 - It works with device tokens turned off too, and needs no token: the old password is the proof.
-- **Known limit.** A `/login` that was already past its password check when the change commits can still finish and hand out a session or token (a window of a few milliseconds, and only a holder of the old password can open it). The device-token audit (task G) will look at closing it. `/session` has no such window: it takes a token only if that still works, in the transaction that stores the session.
+- A `/login` with the old password that is being answered while the change is stored gets `401`: it reads the account again after storing its session and token and takes them back. `/session` takes a token only if that still works, in the transaction that stores the session.
 - Neither password is ever logged. Clear all three fields once it succeeds, and the old password when the answer was `401`.
 - A launcher that holds a device token for the account must drop it: it was just revoked.
 - Players who forgot the password can't use this. There is no email recovery; staff reset it (see "Staff password
