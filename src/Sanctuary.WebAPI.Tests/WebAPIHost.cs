@@ -1,10 +1,13 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Data.Common;
 using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 using Microsoft.AspNetCore.Builder;
@@ -13,6 +16,8 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -21,6 +26,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Sanctuary.Core.Helpers;
 using Sanctuary.Database;
 using Sanctuary.Database.Entities;
+using Sanctuary.Database.MySql;
 using Sanctuary.WebAPI.Options;
 using Sanctuary.WebAPI.Security;
 
@@ -29,8 +35,12 @@ using BC = BCrypt.Net.BCrypt;
 namespace Sanctuary.WebAPI.Tests;
 
 /// <summary>
-/// WebAPI on the ASP.NET test host, with its own Sqlite database, portrait folder and clock.
+/// WebAPI on the ASP.NET test host, with its own database, portrait folder and clock.
 /// Requests carry their client address in <see cref="ClientAddressHeader"/>, as Kestrel would see it.
+/// <para>
+/// The database is a Sqlite file, or a MariaDB database when <see cref="MariaDbDatabase.ServerVariable"/> is set. CI runs
+/// these tests both ways: the live server is on MariaDB.
+/// </para>
 /// </summary>
 internal sealed class WebAPIHost : WebApplicationFactory<Program>
 {
@@ -40,13 +50,23 @@ internal sealed class WebAPIHost : WebApplicationFactory<Program>
 
     private readonly Dictionary<string, string?> _settings;
 
+    /// <summary>Null when this host is on Sqlite.</summary>
+    private readonly MariaDbDatabase? _mariaDb = MariaDbDatabase.Rent();
+
+    private int _cleanedUp;
+
     public string Root { get; } = Path.Combine(Path.GetTempPath(), "sanctuary-webapi-tests", Guid.NewGuid().ToString("N"));
 
     public string ImagesDirectory => Path.Combine(Root, "Images");
 
-    private string ConnectionString => $"Data Source={Path.Combine(Root, "test.db")}";
+    private string SqliteConnectionString => $"Data Source={Path.Combine(Root, "test.db")}";
 
     public TestTimeProvider Time { get; } = new();
+
+    public bool IsOnMariaDb => _mariaDb is not null;
+
+    /// <summary>Makes this host's next commit go wrong. Sqlite only: on MariaDB the database setup is exactly the live one.</summary>
+    public FailingCommit FailingCommit { get; } = new();
 
     /// <summary>Every log line the host wrote, at every level, when it was made with <c>captureLogs</c>. Null otherwise.</summary>
     public CapturedLogs? Logs { get; }
@@ -63,8 +83,9 @@ internal sealed class WebAPIHost : WebApplicationFactory<Program>
         {
             // Tests run Debug builds, which refuse to start without this. The test host has no network listener.
             ["AllowDebugBuild"] = "true",
-            ["Database:Provider"] = "Sqlite",
-            ["Database:ConnectionString"] = ConnectionString,
+            ["Database:Provider"] = _mariaDb is null ? "Sqlite" : "MySql",
+            ["Database:ConnectionString"] = _mariaDb?.ConnectionString ?? SqliteConnectionString,
+            ["Database:VersionString"] = MariaDbDatabase.VersionString,
             ["WebAPI:LaunchArguments"] = "AssetDelivery:IndirectServerAddress=http://assets.example",
             ["WebAPI:PortraitUploadUrl"] = "https://play.example/image",
             ["WebAPI:ImagesDirectory"] = ImagesDirectory,
@@ -111,7 +132,23 @@ internal sealed class WebAPIHost : WebApplicationFactory<Program>
         {
             services.AddSingleton<TimeProvider>(Time);
             services.AddSingleton<IStartupFilter, ClientAddressStartupFilter>();
+
+            if (_mariaDb is null)
+                services.AddSingleton(SqliteOptionsLikeLive());
         });
+    }
+
+    /// <summary>
+    /// Sqlite, with an execution strategy that says it retries, as the live server's does (EnableRetryOnFailure in
+    /// <see cref="MySqlDatabaseFactory"/>). EF then refuses to run anything in a transaction that wasn't opened inside
+    /// the strategy. Plain Sqlite allows it, so <c>/password</c> passed every test and could only answer 500 on MariaDB.
+    /// </summary>
+    private DbContextOptions<DatabaseContext> SqliteOptionsLikeLive()
+    {
+        return new DbContextOptionsBuilder<DatabaseContext>()
+            .UseSqlite(SqliteConnectionString, sqlite => sqlite.ExecutionStrategy(dependencies => new OneRetry(dependencies)))
+            .AddInterceptors(FailingCommit)
+            .Options;
     }
 
     public async Task<HostSeed> StartAsync()
@@ -121,6 +158,9 @@ internal sealed class WebAPIHost : WebApplicationFactory<Program>
         await using var dbContext = await dbContextFactory.CreateDbContextAsync();
 
         await dbContext.Database.MigrateAsync();
+
+        if (_mariaDb is not null)
+            await MariaDbDatabase.EmptyAsync(dbContext);
 
         // Low bcrypt cost keeps the tests quick; WebAPI verifies any cost.
         var alice = new DbUser { Username = "alice", Password = BC.HashPassword(Password, BC.GenerateSalt(4)), MaxCharacters = 4 };
@@ -234,13 +274,23 @@ internal sealed class WebAPIHost : WebApplicationFactory<Program>
     {
         base.Dispose(disposing);
 
-        if (!disposing)
+        // Disposing a host runs this twice, one inside the other, and the inner one ends first. Clean up only then: by the
+        // time the outer one gets here, another test's host may already be using this one's database.
+        if (!disposing || Interlocked.Exchange(ref _cleanedUp, 1) == 1)
             return;
 
-        // Only this host's pool: tests run in parallel, and ClearAllPools closed other tests' connections mid-query
-        // (ObjectDisposedException on SQLitePCL.sqlite3, a different test each time).
-        using (var connection = new SqliteConnection(ConnectionString))
+        if (_mariaDb is not null)
+        {
+            _mariaDb.Return();
+        }
+        else
+        {
+            // Only this host's pool: tests run in parallel, and ClearAllPools closed other tests' connections mid-query
+            // (ObjectDisposedException on SQLitePCL.sqlite3, a different test each time).
+            using var connection = new SqliteConnection(SqliteConnectionString);
+
             SqliteConnection.ClearPool(connection);
+        }
 
         try
         {
@@ -266,6 +316,13 @@ internal sealed class WebAPIHost : WebApplicationFactory<Program>
         };
     }
 
+    /// <summary>Retries what <see cref="FailingCommit"/> throws, once, and nothing else: any other failure is the test's.</summary>
+    private sealed class OneRetry(ExecutionStrategyDependencies dependencies)
+        : ExecutionStrategy(dependencies, maxRetryCount: 1, maxRetryDelay: TimeSpan.Zero)
+    {
+        protected override bool ShouldRetryOn(Exception exception) => exception is TimeoutException;
+    }
+
     private sealed class ClientAddressStartupFilter : IStartupFilter
     {
         public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next)
@@ -287,6 +344,127 @@ internal sealed class WebAPIHost : WebApplicationFactory<Program>
             };
         }
     }
+}
+
+/// <summary>
+/// Fails one commit, before the database has it or after, so that only the answer is lost. It throws something the live
+/// server's strategy retries too (<see cref="TimeoutException"/>). A connection that simply drops isn't retried there: the
+/// MariaDB driver reports that as an error the strategy doesn't know.
+/// </summary>
+internal sealed class FailingCommit : DbTransactionInterceptor
+{
+    private const int Before = 1;
+    private const int After = 2;
+
+    private int _next;
+    private int _failures;
+
+    /// <summary>How many commits it has failed.</summary>
+    public int Failures => Volatile.Read(ref _failures);
+
+    public void FailTheNext() => Volatile.Write(ref _next, Before);
+
+    public void LoseTheNextAnswer() => Volatile.Write(ref _next, After);
+
+    public override ValueTask<InterceptionResult> TransactionCommittingAsync(DbTransaction transaction, TransactionEventData eventData, InterceptionResult result, CancellationToken cancellationToken = default)
+    {
+        ThrowIfNext(Before);
+
+        return ValueTask.FromResult(result);
+    }
+
+    public override Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData eventData, CancellationToken cancellationToken = default)
+    {
+        ThrowIfNext(After);
+
+        return Task.CompletedTask;
+    }
+
+    private void ThrowIfNext(int when)
+    {
+        if (Interlocked.CompareExchange(ref _next, 0, when) != when)
+            return;
+
+        Interlocked.Increment(ref _failures);
+
+        throw new TimeoutException("A commit failed on purpose (FailingCommit).");
+    }
+}
+
+/// <summary>
+/// A MariaDB database, used by one <see cref="WebAPIHost"/> at a time. Applying every migration takes seconds, so the
+/// next host gets a finished one's database and empties it, and there are only ever as many as hosts alive at once.
+/// </summary>
+internal sealed class MariaDbDatabase
+{
+    /// <summary>
+    /// The connection string of a MariaDB server for the tests, with no database in it and a user that may create them:
+    /// <c>server=127.0.0.1;port=3306;uid=root;pwd=...</c>. Unset, the tests use Sqlite. Never the live server.
+    /// </summary>
+    public const string ServerVariable = "SANCTUARY_TEST_MARIADB";
+
+    /// <summary>What docker-compose.yml sets for the live server.</summary>
+    public const string VersionString = "11.4.13-mariadb";
+
+    private static readonly ConcurrentBag<MariaDbDatabase> _all = [];
+    private static readonly ConcurrentBag<MariaDbDatabase> _free = [];
+
+    public string ConnectionString { get; }
+
+    private MariaDbDatabase(string server)
+    {
+        ConnectionString = $"{server.TrimEnd(';')};database=sanctuary_webapi_test_{Guid.NewGuid():N}";
+
+        _all.Add(this);
+    }
+
+    /// <summary>Null when <see cref="ServerVariable"/> is unset. Migrating the database also creates it.</summary>
+    public static MariaDbDatabase? Rent()
+    {
+        var server = Environment.GetEnvironmentVariable(ServerVariable);
+
+        if (string.IsNullOrWhiteSpace(server))
+            return null;
+
+        return _free.TryTake(out var database) ? database : new MariaDbDatabase(server);
+    }
+
+    /// <summary>Exactly once per <see cref="Rent"/>: a second time would hand one database to two hosts.</summary>
+    public void Return() => _free.Add(this);
+
+    /// <summary>Everything a WebAPI test writes.</summary>
+    public static async Task EmptyAsync(DatabaseContext dbContext)
+    {
+        await dbContext.DeviceTokens.ExecuteDeleteAsync();
+        await dbContext.Characters.ExecuteDeleteAsync();
+        await dbContext.Users.ExecuteDeleteAsync();
+    }
+
+    public static async Task DropAllAsync()
+    {
+        while (_all.TryTake(out var database))
+        {
+            var options = new DbContextOptionsBuilder<DatabaseContext>();
+
+            MySqlDatabaseFactory.CreateInstance(options, new DatabaseOptions
+            {
+                Provider = DatabaseProvider.MySql,
+                ConnectionString = database.ConnectionString,
+                VersionString = VersionString
+            });
+
+            await using var dbContext = new MySqlDatabaseFactory(options.Options).CreateDbContext();
+
+            await dbContext.Database.EnsureDeletedAsync();
+        }
+    }
+}
+
+[TestClass]
+public static class MariaDbDatabaseCleanup
+{
+    [AssemblyCleanup]
+    public static Task DropAllAsync() => MariaDbDatabase.DropAllAsync();
 }
 
 internal sealed record HostSeed(ulong AliceCharacterGuid, ulong BobCharacterGuid, ulong BannedCharacterGuid);
@@ -369,7 +547,8 @@ internal sealed class CapturedLogs : ILoggerProvider
 
 internal sealed class TestTimeProvider : TimeProvider
 {
-    private DateTimeOffset _now = DateTimeOffset.UtcNow;
+    // Whole milliseconds: MariaDB keeps microseconds, so a finer time would come back from it changed.
+    private DateTimeOffset _now = DateTimeOffset.FromUnixTimeMilliseconds(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
 
     public override DateTimeOffset GetUtcNow() => _now;
 

@@ -289,28 +289,41 @@ public static class AuthEndpoints
         var newHash = BC.HashPassword(request.NewPassword, BC.GenerateSalt());
         var oldHash = dbUser.Password;
 
-        // One transaction: the new password never exists while an old key still works, or the other way round.
-        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        // One transaction: the new password never exists while an old key still works, or the other way round. The
+        // execution strategy opens it: the live database setup retries, and with one that does, EF refuses to run
+        // anything in a transaction opened any other way.
+        var changed = await dbContext.Database.CreateExecutionStrategy().ExecuteInTransactionAsync(
+            async ct =>
+            {
+                // Conditional on the hash that was just checked, so two changes made with the same old password at once
+                // can't both win: the second finds the password already replaced and is refused like a wrong one.
+                var updated = await dbContext.Users
+                    .Where(x => x.Id == dbUser.Id && x.Password == oldHash)
+                    .ExecuteUpdateAsync(x => x
+                        .SetProperty(u => u.Password, newHash)
+                        .SetProperty(u => u.Session, (string?)null)
+                        .SetProperty(u => u.SessionCreated, (DateTimeOffset?)null), ct);
 
-        // Conditional on the hash that was just checked, so two changes made with the same old password at once
-        // can't both win: the second finds the password already replaced and is refused like a wrong one.
-        var changed = await dbContext.Users
-            .Where(x => x.Id == dbUser.Id && x.Password == oldHash)
-            .ExecuteUpdateAsync(x => x
-                .SetProperty(u => u.Password, newHash)
-                .SetProperty(u => u.Session, (string?)null)
-                .SetProperty(u => u.SessionCreated, (DateTimeOffset?)null), cancellationToken);
+                if (updated == 0)
+                    return false;
 
-        if (changed == 0)
+                await deviceTokens.RevokeAllAsync(dbContext, dbUser.Id, "the password was changed", ct);
+
+                return true;
+            },
+            // Asked before a failed commit is tried again. If the new hash is there, the change was saved after all, and
+            // trying again would find the old one gone and call a change that worked a wrong password. (A connection that
+            // drops during the commit isn't tried again: that is a 500, for which the launcher says to try the new
+            // password first.)
+            ct => dbContext.Users.AnyAsync(x => x.Id == dbUser.Id && x.Password == newHash, ct),
+            cancellationToken);
+
+        if (!changed)
         {
             logger.LogWarning("Password change failed, the password was changed meanwhile for username: {Username}", PacketLog.Text(request.Username, 64));
 
             return Results.Unauthorized();
         }
-
-        await deviceTokens.RevokeAllAsync(dbContext, dbUser.Id, "the password was changed", cancellationToken);
-
-        await transaction.CommitAsync(cancellationToken);
 
         logger.LogInformation("Password changed. ( User: {UserId} )", dbUser.Id);
 
