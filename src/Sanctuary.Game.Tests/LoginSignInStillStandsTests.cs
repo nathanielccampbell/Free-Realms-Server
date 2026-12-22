@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Text.RegularExpressions;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -36,18 +37,25 @@ public class LoginSignInStillStandsTests
     [DataRow("CharacterCreateRequestHandler.cs", 1)]
     [DataRow("CharacterDeleteRequestHandler.cs", 1)]
     [DataRow("CharacterSelectInfoRequestHandler.cs", 1)]
+    [DataRow("TunnelAppPacketClientToServer/PacketCheckNameRequestHandler.cs", 1)]
     public void EveryHandlerThatActsForASignedInAccountAsksFirst(string handler, int times)
     {
         var source = Read("Sanctuary.Login", "Handlers", handler);
 
         Assert.AreEqual(times, Regex.Matches(source, Regex.Escape(Ask)).Count, handler);
 
-        // Asked as soon as the database is open, before anything is read or written for the account.
-        var open = source.IndexOf("_dbContextFactory.CreateDbContext();", StringComparison.Ordinal);
-        var ask = source.IndexOf(Ask, StringComparison.Ordinal);
+        // Asked as soon as the database is open, each time it is opened: before anything is read or written for the account.
+        var opened = source.Split("_dbContextFactory.CreateDbContext();").Skip(1).ToList();
 
-        Assert.IsTrue(open > 0 && ask > open);
-        Assert.IsFalse(source[open..ask].Contains("dbContext.", StringComparison.Ordinal), $"{handler} uses the database before it asks");
+        Assert.HasCount(times, opened, handler);
+
+        foreach (var use in opened)
+        {
+            var ask = use.IndexOf(Ask, StringComparison.Ordinal);
+
+            Assert.IsTrue(ask >= 0, $"{handler} opens the database and never asks");
+            Assert.IsFalse(use[..ask].Contains("dbContext.", StringComparison.Ordinal), $"{handler} uses the database before it asks");
+        }
     }
 
     [TestMethod]
@@ -68,7 +76,7 @@ public class LoginSignInStillStandsTests
         // A new handler that uses connection.UserId must ask too: this fails until it is added to the list above.
         var folder = Path.GetDirectoryName(Path.GetFullPath(FindHandlers()))!;
 
-        foreach (var file in Directory.EnumerateFiles(folder, "*.cs", SearchOption.TopDirectoryOnly))
+        foreach (var file in Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories))
         {
             var source = File.ReadAllText(file);
             var name = Path.GetFileName(file);

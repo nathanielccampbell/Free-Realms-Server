@@ -117,40 +117,32 @@ public class SignInRaceTests
         });
         await host.StartAsync();
 
-        var passwords = new[] { WebAPIHost.Password, "second-password", "third-password" };
+        // The test accounts start with a hash that is quick to check. Once changed, it takes as long as on the live server,
+        // and then most of a sign-in is between reading the account and storing the session: where a change has to land.
+        await ChangePasswordAsync(host, WebAPIHost.Password, "password-0");
 
-        for (var round = 0; round + 1 < passwords.Length; round++)
+        for (var round = 0; round < 3; round++)
         {
-            // Sign-ins with the old password, a new one every few milliseconds, from before the change starts until
-            // after it is done: some are past their password check when the change is stored.
-            var signIns = new List<Task<DeviceLoginBody?>>();
-            Task<HttpResponseMessage>? change = null;
+            // Four PCs, each signing in with the old password over and over until it is refused, so that however long the
+            // change takes, sign-ins are on their way when it is stored.
+            var signIns = new List<Task<DeviceLoginBody>>();
+            var signingIn = new List<Task>();
 
-            for (var i = 0; i < 40; i++)
+            for (var pc = 0; pc < 4; pc++)
             {
-                if (i == 6)
-                {
-                    change = host.CreateClient(WebAPIHost.DefaultAddress).PostAsJsonAsync("/password",
-                        new { username = "alice", oldPassword = passwords[round], newPassword = passwords[round + 1] });
-                }
+                var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
-                signIns.Add(SignInAsync(host.CreateClient(WebAPIHost.DefaultAddress), passwords[round]));
-
-                await Task.Delay(10);
+                signIns.Add(SignInUntilRefusedAsync(host.CreateClient(WebAPIHost.DefaultAddress), $"password-{round}", started));
+                signingIn.Add(started.Task);
             }
 
-            using (var changed = await change!)
-                Assert.AreEqual(HttpStatusCode.NoContent, changed.StatusCode, $"round {round}");
-
-            var answered = (await Task.WhenAll(signIns)).Where(x => x is not null).ToList();
-
-            Assert.IsNotEmpty(answered, $"round {round}: the sign-ins before the change succeed");
-            Assert.IsTrue(answered.Count < signIns.Count, $"round {round}: the sign-ins after the change are refused");
+            await Task.WhenAll(signingIn);
+            await ChangePasswordAsync(host, $"password-{round}", $"password-{round + 1}");
 
             // Whatever a sign-in with the old password was given, none of it works once the password is changed.
-            foreach (var signIn in answered)
+            foreach (var last in await Task.WhenAll(signIns))
             {
-                using var session = await host.SessionAsync(signIn!.DeviceToken);
+                using var session = await host.SessionAsync(last.DeviceToken);
 
                 Assert.AreEqual(HttpStatusCode.Unauthorized, session.StatusCode, $"round {round}: a token from the old password works after the change");
             }
@@ -165,17 +157,82 @@ public class SignInRaceTests
         }
     }
 
-    /// <summary>A sign-in that asks for a saved token: its answer, or null when the password was refused.</summary>
-    private static async Task<DeviceLoginBody?> SignInAsync(HttpClient client, string password)
+    /// <summary>
+    /// The race above with nothing left to chance: the change always lands at the worst moment for the sign-in, when it has
+    /// checked the old password and stored nothing yet.
+    /// </summary>
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task ASignInOvertakenByAPasswordChangeGetsNothingAndTakesNothing(bool signOutOthers)
     {
-        using var response = await client.PostAsJsonAsync("/login", new { username = "alice", password, device = "saved" });
+        using var host = new WebAPIHost();
 
-        if (response.StatusCode == HttpStatusCode.Unauthorized)
-            return null;
+        if (host.IsOnMariaDb)
+            Assert.Inconclusive("Steps in between two queries, which only the Sqlite host can.");
 
-        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        await host.StartAsync();
 
-        return await response.Content.ReadFromJsonAsync<DeviceLoginBody>();
+        // The owner changes the password and signs in with the new one.
+        DeviceLoginBody? owner = null;
+
+        host.Interruption.AfterTheAccountIsRead(async () =>
+        {
+            await ChangePasswordAsync(host, WebAPIHost.Password, "new-password");
+
+            owner = await SignInAsync(host, "new-password");
+        });
+
+        using var overtaken = await host.CreateClient(WebAPIHost.DefaultAddress).PostAsJsonAsync("/login",
+            new { username = "alice", password = WebAPIHost.Password, device = "saved", signOutOthers });
+
+        Assert.AreEqual(HttpStatusCode.Unauthorized, overtaken.StatusCode);
+        Assert.IsNotNull(owner, "the password was changed during the sign-in");
+
+        await using (var dbContext = await host.CreateDbContextAsync())
+        {
+            var alice = await dbContext.Users.AsNoTracking().SingleAsync(x => x.Username == "alice");
+
+            Assert.IsTrue(alice.Session is null || alice.Session == owner.SessionId, "a game session from the old password is left");
+        }
+
+        // The owner's sign-in is the only one there is, and it still works.
+        Assert.HasCount(1, await CurrentTokensAsync(host));
+
+        await host.ExchangeAsync(owner.DeviceToken!);
+    }
+
+    /// <summary>
+    /// Signs in over and over until the password is refused, which must not be the first time, and returns the last
+    /// answer. <paramref name="started"/> is as for <see cref="PlayUntilSignedOutAsync"/>.
+    /// </summary>
+    private static async Task<DeviceLoginBody> SignInUntilRefusedAsync(HttpClient client, string password, TaskCompletionSource started)
+    {
+        DeviceLoginBody? last = null;
+
+        try
+        {
+            // Far more than fit into one password change; the change ends the loop long before.
+            for (var signIns = 0; signIns < 1_000; signIns++)
+            {
+                using var response = await client.PostAsJsonAsync("/login", new { username = "alice", password, device = "saved" });
+
+                if (response.StatusCode == HttpStatusCode.Unauthorized && last is not null)
+                    return last;
+
+                Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, $"after {signIns} sign-ins");
+
+                last = await response.Content.ReadFromJsonAsync<DeviceLoginBody>();
+
+                started.TrySetResult();
+            }
+
+            throw new AssertFailedException("The password change never ended the sign-ins.");
+        }
+        finally
+        {
+            started.TrySetResult();
+        }
     }
 
     /// <summary>
@@ -214,13 +271,26 @@ public class SignInRaceTests
         return host.CreateClient(WebAPIHost.DefaultAddress).PostAsJsonAsync("/login", new { username = "alice", password, device = "saved" });
     }
 
-    private static async Task<string> TokenAsync(WebAPIHost host, string password)
+    private static async Task<DeviceLoginBody> SignInAsync(WebAPIHost host, string password)
     {
         using var response = await LoginAsync(host, password);
 
         Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
 
-        return (await response.Content.ReadFromJsonAsync<DeviceLoginBody>())!.DeviceToken!;
+        return (await response.Content.ReadFromJsonAsync<DeviceLoginBody>())!;
+    }
+
+    private static async Task<string> TokenAsync(WebAPIHost host, string password)
+    {
+        return (await SignInAsync(host, password)).DeviceToken!;
+    }
+
+    private static async Task ChangePasswordAsync(WebAPIHost host, string oldPassword, string newPassword)
+    {
+        using var response = await host.CreateClient(WebAPIHost.DefaultAddress).PostAsJsonAsync("/password",
+            new { username = "alice", oldPassword, newPassword });
+
+        Assert.AreEqual(HttpStatusCode.NoContent, response.StatusCode);
     }
 
     /// <summary>The answers to requests that were all sent before the first was answered.</summary>

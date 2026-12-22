@@ -47,6 +47,11 @@ public static class PacketCheckNameRequestHandler
             return true;
         }
 
+        using var dbContext = _dbContextFactory.CreateDbContext();
+
+        if (!connection.StillSignedIn(dbContext))
+            return true;
+
         if (string.IsNullOrWhiteSpace(packet.FirstName))
         {
             _logger.LogError("Invalid name received.");
@@ -92,8 +97,6 @@ public static class PacketCheckNameRequestHandler
 
             return true;
         }
-
-        using var dbContext = _dbContextFactory.CreateDbContext();
 
         var nameExists = dbContext.Characters.Any(x => x.FirstName == packet.FirstName && x.LastName == packet.LastName);
 
