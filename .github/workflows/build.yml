@@ -53,6 +53,13 @@ jobs:
     - name: Test
       run: dotnet test --no-build --verbosity normal
 
+    # The live server runs on MariaDB, and the tests above run WebAPI on Sqlite. Transactions, locking and how names
+    # compare differ between the two, so the WebAPI tests run again on the MariaDB service.
+    - name: Test WebAPI on MariaDB
+      run: dotnet test Sanctuary.WebAPI.Tests --no-build --verbosity normal
+      env:
+        SANCTUARY_TEST_MARIADB: server=127.0.0.1;port=3306;uid=root;pwd=password
+
     # The servers' Docker images build Release, and some checks only fail there (ImageSharp 4's license check only
     # warns in Debug). Build it too, so that fails here instead of during a deploy.
     - name: Build Release
