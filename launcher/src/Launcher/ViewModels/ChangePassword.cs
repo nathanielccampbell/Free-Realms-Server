@@ -58,7 +58,7 @@ public partial class ChangePassword : Popup
 
     public override string Title => App.GetText("Text.Lodge.ChangePassword.Title");
 
-    public override string? Subtitle => App.GetText("Text.Lodge.ChangePassword.Subtitle", _info.Name);
+    public override string? Subtitle => App.GetText("Text.Lodge.ChangePassword.Subtitle", SignInTarget.Describe(_info.Name, _info.WebApiUrl));
 
     public ChangePassword(ServerInfo info, string? signedInName = null, System.Action<string>? onChanged = null)
     {
@@ -97,7 +97,7 @@ public partial class ChangePassword : Popup
     {
         ProgressDescription = App.GetText("Text.ChangePassword.Loading");
 
-        using var httpClient = HttpHelper.CreateHttpClient();
+        using var httpClient = HttpHelper.CreateWebApiHttpClient();
 
         var result = await WebApiClient.ChangePasswordAsync(httpClient, _info.WebApiUrl, Username, OldPassword, NewPassword);
 

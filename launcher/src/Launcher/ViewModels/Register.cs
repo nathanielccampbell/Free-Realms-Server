@@ -48,7 +48,7 @@ public partial class Register : Popup
 
     public override string Title => App.GetText("Text.Lodge.Register.Title");
 
-    public override string? Subtitle => App.GetText("Text.Lodge.Register.Subtitle", _server.Info.Name);
+    public override string? Subtitle => App.GetText("Text.Lodge.Register.Subtitle", SignInTarget.Describe(_server.Info.Name, _server.Info.WebApiUrl));
 
     public Register(Server server, bool fromSignIn = false)
     {
@@ -90,7 +90,7 @@ public partial class Register : Popup
     {
         ProgressDescription = App.GetText("Text.Register.Loading");
 
-        using var httpClient = HttpHelper.CreateHttpClient();
+        using var httpClient = HttpHelper.CreateWebApiHttpClient();
 
         var result = await WebApiClient.RegisterAsync(httpClient, _server.Info.WebApiUrl, Username, Password);
 

@@ -71,6 +71,24 @@ public static class HttpHelper
         return httpClient;
     }
 
+    /// <summary>The most a sign-in server's answer may be. The real ones are a few hundred bytes.</summary>
+    public const int MaxWebApiResponseBytes = 1024 * 1024;
+
+    /// <summary>
+    /// The client for a server's sign-in address (<c>/login</c>, <c>/register</c>, <c>/password</c>, <c>/session</c>,
+    /// <c>/logout</c>). It follows no redirect: every one of those carries a password or a device token, a 307 or 308
+    /// would send the same body to wherever the answer points, and none of them answers with a redirect. And it reads
+    /// no answer larger than <see cref="MaxWebApiResponseBytes"/>: any server a player adds can answer these.
+    /// </summary>
+    public static HttpClient CreateWebApiHttpClient()
+    {
+        var httpClient = CreateHttpClient(followRedirects: false);
+
+        httpClient.MaxResponseContentBufferSize = MaxWebApiResponseBytes;
+
+        return httpClient;
+    }
+
     /// <summary>The launcher's handler chain: logged (method and URL only), HTTPS outside the local network, redirects optional.</summary>
     internal static HttpMessageHandler CreateHandler(bool followRedirects)
         => new HttpLoggingHandler(new TransportPolicyHandler(new SocketsHttpHandler()

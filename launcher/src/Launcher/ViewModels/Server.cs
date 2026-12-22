@@ -405,7 +405,7 @@ public partial class Server : ObservableObject
         try
         {
             // No redirects: the token goes to the address that issued it and nowhere else.
-            using var httpClient = HttpHelper.CreateHttpClient(followRedirects: false);
+            using var httpClient = HttpHelper.CreateWebApiHttpClient();
 
             // On the thread pool, so closing the launcher can wait for it (with the UI thread blocked) and still see it finish.
             var url = Info.WebApiUrl;
@@ -480,7 +480,7 @@ public partial class Server : ObservableObject
         try
         {
             // No redirects: the token goes to the address that issued it and nowhere else.
-            using var httpClient = HttpHelper.CreateHttpClient(followRedirects: false);
+            using var httpClient = HttpHelper.CreateWebApiHttpClient();
 
             if (!await pending.SendAsync(httpClient))
                 _logger.Info("The server '{Name}' couldn't be told about the sign-out. The sign-in ends by itself.", Info.Name);

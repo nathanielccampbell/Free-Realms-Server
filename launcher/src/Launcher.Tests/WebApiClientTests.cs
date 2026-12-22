@@ -29,6 +29,74 @@ public class WebApiClientTests
         return (new HttpClient(new TransportPolicyHandler(stub)), stub);
     }
 
+    // ---- answers from a server that is broken or not friendly: never an exception for the dialog ----
+
+    [TestMethod]
+    [DataRow("[]")]
+    [DataRow("\"text\"")]
+    [DataRow("7")]
+    [DataRow("null")]
+    public async Task A_validation_answer_that_is_not_an_object_is_just_invalid(string body)
+    {
+        var (client, _) = Client(_ => Json(HttpStatusCode.BadRequest, body));
+
+        var result = await WebApiClient.ChangePasswordAsync(client, BaseUrl, "nate", "hunter22", "hunter23");
+
+        Assert.AreEqual(WebApiStatus.Invalid, result.Status);
+    }
+
+    [TestMethod]
+    public async Task A_validation_answer_shows_a_few_short_messages_whatever_was_sent()
+    {
+        var many = string.Join(",", Enumerable.Range(0, 500).Select(i => $"\"{new string('x', 5000)}{i}\""));
+        var (client, _) = Client(_ => Json(HttpStatusCode.BadRequest, "{\"errors\":{\"Password\":[" + many + "]}}"));
+
+        var result = await WebApiClient.RegisterAsync(client, BaseUrl, "nate", "hunter22");
+
+        Assert.AreEqual(WebApiStatus.Invalid, result.Status);
+        Assert.IsTrue(result.Errors.Count <= 8, $"{result.Errors.Count} messages");
+        Assert.IsTrue(result.Errors.All(x => x.Length <= 200));
+    }
+
+    [TestMethod]
+    public async Task An_address_that_is_no_address_is_an_answer_not_an_exception()
+    {
+        var (client, stub) = Client(_ => Json(HttpStatusCode.OK, "{}"));
+
+        var result = await WebApiClient.LoginAsync(client, "not an address", "nate", "hunter22");
+
+        Assert.AreEqual(WebApiStatus.Unexpected, result.Status);
+        Assert.AreEqual(0, stub.Calls, "nothing was sent anywhere");
+    }
+
+    [TestMethod]
+    public async Task An_answer_in_a_charset_that_does_not_exist_is_an_answer_not_an_exception()
+    {
+        var (client, _) = Client(_ =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Encoding.UTF8.GetBytes("""{"sessionId":"abc"}""")) };
+
+            response.Content.Headers.TryAddWithoutValidation("Content-Type", "application/json; charset=no-such-charset");
+
+            return response;
+        });
+
+        var result = await WebApiClient.LoginAsync(client, BaseUrl, "nate", "hunter22");
+
+        Assert.AreNotEqual(WebApiStatus.Ok, result.Status);
+    }
+
+    [TestMethod]
+    [DataRow("Evergrove", "https://play.evergrove.example/api", "Evergrove (play.evergrove.example)")]
+    [DataRow("Evergrove", "https://evil.example:8443", "Evergrove (evil.example)")]
+    [DataRow("  Test server ", "http://192.168.1.20:20040", "Test server (192.168.1.20)")]
+    [DataRow("Evergrove", "not an address", "Evergrove")]
+    [DataRow(null, "https://play.example.com", "? (play.example.com)")]
+    public void A_password_dialog_names_the_server_and_the_host_it_sends_to(string? name, string webApiUrl, string expected)
+    {
+        Assert.AreEqual(expected, SignInTarget.Describe(name, webApiUrl));
+    }
+
     [TestMethod]
     public async Task Login_posts_camel_case_json_to_login()
     {

@@ -49,6 +49,9 @@ public partial class Login : Popup
 
     public override string Title => App.GetText("Text.Lodge.SignIn");
 
+    /// <summary>Which server this password goes to, by name and by the address it is sent to.</summary>
+    public override string? Subtitle => App.GetText("Text.Lodge.SignIn.Subtitle", SignInTarget.Describe(_server.Info.Name, _server.Info.WebApiUrl));
+
     /// <param name="notice">Why the dialog opened, when it isn't the player's own sign-in.</param>
     /// <param name="usernameHint">Filled in when the player didn't ask to have their name remembered.</param>
     public Login(Server server, string? notice = null, string? usernameHint = null)
@@ -89,10 +92,9 @@ public partial class Login : Popup
         // rewrites the server's address while the request is on its way.
         var issuingUrl = _server.Info.WebApiUrl;
 
-        using var loginClient = HttpHelper.CreateHttpClient();
-
-        // No redirects for anything that carries a token.
-        using var tokenClient = HttpHelper.CreateHttpClient(followRedirects: false);
+        // No redirects for anything that carries the password or a token.
+        using var loginClient = HttpHelper.CreateWebApiHttpClient();
+        using var tokenClient = HttpHelper.CreateWebApiHttpClient();
 
         var attempt = await SignInFlow.LoginAndBindAsync(loginClient, tokenClient, _server.Account, issuingUrl,
             () => _server.Info.WebApiUrl, Username, Password, SignOutOthers);

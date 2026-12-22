@@ -177,7 +177,7 @@ public partial class Main : ObservableObject
             Task.Run(async () =>
             {
                 using var cancellation = new System.Threading.CancellationTokenSource(limit);
-                using var httpClient = HttpHelper.CreateHttpClient(followRedirects: false);
+                using var httpClient = HttpHelper.CreateWebApiHttpClient();
 
                 var waits = pending.Select(p => (Task)p.SendAsync(httpClient, cancellation.Token))
                     .Concat(trades.Select(t => t.WaitAsync(cancellation.Token)));
