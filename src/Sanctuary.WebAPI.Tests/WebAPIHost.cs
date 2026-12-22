@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Data.Common;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -15,6 +16,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -58,6 +60,11 @@ internal sealed class WebAPIHost : WebApplicationFactory<Program>
     private string SqliteConnectionString => $"Data Source={Path.Combine(Root, "test.db")}";
 
     public TestTimeProvider Time { get; } = new();
+
+    public bool IsOnMariaDb => _mariaDb is not null;
+
+    /// <summary>Makes this host's next commit go wrong. Sqlite only: on MariaDB the database setup is exactly the live one.</summary>
+    public FailingCommit FailingCommit { get; } = new();
 
     /// <summary>Every log line the host wrote, at every level, when it was made with <c>captureLogs</c>. Null otherwise.</summary>
     public CapturedLogs? Logs { get; }
@@ -137,7 +144,8 @@ internal sealed class WebAPIHost : WebApplicationFactory<Program>
     private DbContextOptions<DatabaseContext> SqliteOptionsLikeLive()
     {
         return new DbContextOptionsBuilder<DatabaseContext>()
-            .UseSqlite(SqliteConnectionString, sqlite => sqlite.ExecutionStrategy(dependencies => new RetryingInNameOnly(dependencies)))
+            .UseSqlite(SqliteConnectionString, sqlite => sqlite.ExecutionStrategy(dependencies => new OneRetry(dependencies)))
+            .AddInterceptors(FailingCommit)
             .Options;
     }
 
@@ -304,11 +312,11 @@ internal sealed class WebAPIHost : WebApplicationFactory<Program>
         };
     }
 
-    /// <summary>Counts as a retrying strategy, and never retries: a failure in a test is a failure.</summary>
-    private sealed class RetryingInNameOnly(ExecutionStrategyDependencies dependencies)
+    /// <summary>Retries what <see cref="FailingCommit"/> throws, once, and nothing else: any other failure is the test's.</summary>
+    private sealed class OneRetry(ExecutionStrategyDependencies dependencies)
         : ExecutionStrategy(dependencies, maxRetryCount: 1, maxRetryDelay: TimeSpan.Zero)
     {
-        protected override bool ShouldRetryOn(Exception exception) => false;
+        protected override bool ShouldRetryOn(Exception exception) => exception is TimeoutException;
     }
 
     private sealed class ClientAddressStartupFilter : IStartupFilter
@@ -331,6 +339,50 @@ internal sealed class WebAPIHost : WebApplicationFactory<Program>
                 next(app);
             };
         }
+    }
+}
+
+/// <summary>
+/// Fails one commit the way a lost connection does: before the database has it, or after, so that only the answer is lost.
+/// It throws what the live server's strategy retries too (<see cref="TimeoutException"/>).
+/// </summary>
+internal sealed class FailingCommit : DbTransactionInterceptor
+{
+    private const int Before = 1;
+    private const int After = 2;
+
+    private int _next;
+    private int _failures;
+
+    /// <summary>How many commits it has failed.</summary>
+    public int Failures => Volatile.Read(ref _failures);
+
+    public void FailTheNext() => Volatile.Write(ref _next, Before);
+
+    public void LoseTheNextAnswer() => Volatile.Write(ref _next, After);
+
+    public override ValueTask<InterceptionResult> TransactionCommittingAsync(DbTransaction transaction, TransactionEventData eventData, InterceptionResult result, CancellationToken cancellationToken = default)
+    {
+        ThrowIfNext(Before);
+
+        return ValueTask.FromResult(result);
+    }
+
+    public override Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData eventData, CancellationToken cancellationToken = default)
+    {
+        ThrowIfNext(After);
+
+        return Task.CompletedTask;
+    }
+
+    private void ThrowIfNext(int when)
+    {
+        if (Interlocked.CompareExchange(ref _next, 0, when) != when)
+            return;
+
+        Interlocked.Increment(ref _failures);
+
+        throw new TimeoutException("The connection was lost during a commit (FailingCommit).");
     }
 }
 

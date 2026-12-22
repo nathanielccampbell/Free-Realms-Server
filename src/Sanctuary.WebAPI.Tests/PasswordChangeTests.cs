@@ -573,6 +573,55 @@ public class PasswordChangeTests
         }
     }
 
+    // ---- the database connection drops ----
+
+    [TestMethod]
+    public async Task AChangeThatWasSavedButNeverConfirmedStillCounts()
+    {
+        using var host = new WebAPIHost();
+
+        if (host.IsOnMariaDb)
+            Assert.Inconclusive("Fails a commit on purpose, which only the Sqlite host can.");
+
+        await host.StartAsync();
+        await host.LoginWithDeviceAsync("alice");
+
+        host.FailingCommit.LoseTheNextAnswer();
+
+        // Made again from the start, the change would find the old password already gone and answer 401.
+        using var response = await ChangeAsync(host, "alice", WebAPIHost.Password);
+
+        Assert.AreEqual(1, host.FailingCommit.Failures);
+        Assert.AreEqual(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.AreEqual(0, await LiveTokensAsync(host, "alice"));
+
+        await AssertSignedInAsync(host, "alice", NewPassword);
+        await AssertNotSignedInAsync(host, "alice", WebAPIHost.Password);
+    }
+
+    [TestMethod]
+    public async Task AChangeThatWasNotSavedIsMadeAgain()
+    {
+        using var host = new WebAPIHost();
+
+        if (host.IsOnMariaDb)
+            Assert.Inconclusive("Fails a commit on purpose, which only the Sqlite host can.");
+
+        await host.StartAsync();
+        await host.LoginWithDeviceAsync("alice");
+
+        host.FailingCommit.FailTheNext();
+
+        using var response = await ChangeAsync(host, "alice", WebAPIHost.Password);
+
+        Assert.AreEqual(1, host.FailingCommit.Failures);
+        Assert.AreEqual(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.AreEqual(0, await LiveTokensAsync(host, "alice"));
+
+        await AssertSignedInAsync(host, "alice", NewPassword);
+        await AssertNotSignedInAsync(host, "alice", WebAPIHost.Password);
+    }
+
     // ---- logs ----
 
     [TestMethod]

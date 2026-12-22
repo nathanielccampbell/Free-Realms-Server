@@ -44,6 +44,16 @@ and creates the same database and user that CI's MariaDB service has, so the tes
 | Sanctuary.UdpLibrary.Tests | 1 |
 | **Total** | **30 passed, 0 skipped, 0 failed** |
 
+**WebAPI on MariaDB.** Sanctuary.WebAPI.Tests (added since) gives each test its own SQLite file. The live server is on
+MariaDB, where transactions, locking and how names compare differ, so CI runs these tests a second time on its MariaDB.
+To do the same, point `SANCTUARY_TEST_MARIADB` at a test server, never the live one. Leave the database out, and use an
+account that may create databases, which `user` above may not. The tests make databases named
+`sanctuary_webapi_test_...` and drop them at the end.
+
+```bash
+SANCTUARY_TEST_MARIADB="server=127.0.0.1;port=3306;uid=root;pwd=..." dotnet test Sanctuary.WebAPI.Tests --no-build
+```
+
 ## Timings
 
 "Cold" means an empty NuGet cache and no `bin`/`obj` directories, the state of a fresh session. Times are wall clock.
