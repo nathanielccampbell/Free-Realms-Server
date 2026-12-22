@@ -202,7 +202,8 @@
               </Panel>
             </Border>
 
-            <!-- Signed in: the name, from the server, and Sign out -->
+            <!-- Signed in: the name, from the server, Sign out and Change password. Side by side, the two links are wider
+                 than this column and run under the settings button, so each has its own row. -->
             <StackPanel Grid.Column="1"
                         VerticalAlignment="Center"
                         IsVisible="{Binding ActiveServer.ShowSignedIn, FallbackValue=False}"
@@ -213,19 +214,18 @@
                          Text="{Binding ActiveServer.AccountName, FallbackValue=''}"
                          TextTrimming="CharacterEllipsis"
                          ToolTip.Tip="{Binding ActiveServer.AccountName, FallbackValue=''}" />
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <Button Classes="lodge-link"
-                        Command="{Binding ActiveServer.SignOutCommand, FallbackValue={x:Null}}"
-                        ToolTip.Tip="{StaticResource Text.Lodge.SignOut.Tooltip}">
-                  <TextBlock Text="{StaticResource Text.Lodge.SignOut}" />
-                </Button>
-                <TextBlock Classes="lodge-separator" />
-                <Button Classes="lodge-link"
-                        Command="{Binding ActiveServer.ChangePasswordCommand, FallbackValue={x:Null}}"
-                        ToolTip.Tip="{StaticResource Text.Lodge.ChangePassword.Tooltip}">
-                  <TextBlock Text="{StaticResource Text.Lodge.ChangePassword}" />
-                </Button>
-              </StackPanel>
+              <Button HorizontalAlignment="Left"
+                      Classes="lodge-link"
+                      Command="{Binding ActiveServer.SignOutCommand, FallbackValue={x:Null}}"
+                      ToolTip.Tip="{StaticResource Text.Lodge.SignOut.Tooltip}">
+                <TextBlock Text="{StaticResource Text.Lodge.SignOut}" />
+              </Button>
+              <Button HorizontalAlignment="Left"
+                      Classes="lodge-link"
+                      Command="{Binding ActiveServer.ChangePasswordCommand, FallbackValue={x:Null}}"
+                      ToolTip.Tip="{StaticResource Text.Lodge.ChangePassword.Tooltip}">
+                <TextBlock Text="{StaticResource Text.Lodge.ChangePassword}" />
+              </Button>
             </StackPanel>
 
             <!-- Nothing remembered: Not signed in, Sign in and Register -->
