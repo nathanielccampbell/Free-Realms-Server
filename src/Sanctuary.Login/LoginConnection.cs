@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 using Sanctuary.Core.Configuration;
 using Sanctuary.Core.Cryptography;
 using Sanctuary.Core.IO;
+using Sanctuary.Database;
 using Sanctuary.Core.Logging;
 using Sanctuary.Login.Handlers;
 using Sanctuary.Packet;
@@ -26,6 +27,29 @@ public class LoginConnection : LoginServerConnection
     private bool _useEncryption = true; // Hardcoded in the client.
 
     public ulong UserId { get; set; }
+
+    /// <summary>The account's stored password hash when this connection signed in (<see cref="StillSignedIn"/>).</summary>
+    public string? PasswordAtSignIn { get; set; }
+
+    /// <summary>
+    /// Whether this connection's sign-in still stands. A password change signs the account out everywhere, and this
+    /// connection can stay open at character select long after it. When the password is no longer the one it signed
+    /// in with, the connection is signed out and closed, and the caller does nothing more for it.
+    /// </summary>
+    public bool StillSignedIn(DatabaseContext dbContext)
+    {
+        if (AccountSignIn.StillStands(dbContext, UserId, PasswordAtSignIn))
+            return true;
+
+        _logger.LogWarning("{connection} is signed out: the password of user {UserId} was changed after it signed in.", this, UserId);
+
+        UserId = 0;
+        PasswordAtSignIn = null;
+
+        Disconnect();
+
+        return false;
+    }
 
     /// <summary>Whether this connection's second LoginRequest has been logged (LoginRequestHandler logs it once).</summary>
     public bool LoggedTwiceLogin { get; set; }

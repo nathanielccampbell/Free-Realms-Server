@@ -205,6 +205,9 @@ public static class CharacterCreateRequestHandler
 
         using var dbContext = _dbContextFactory.CreateDbContext();
 
+        if (!connection.StillSignedIn(dbContext))
+            return true;
+
         var nameTaken = dbContext.Characters.Any(x => x.FirstName == characterData.FirstName && x.LastName == characterData.LastName);
 
         if (nameTaken)

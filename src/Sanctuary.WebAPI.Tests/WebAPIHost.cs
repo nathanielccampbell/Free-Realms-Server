@@ -94,7 +94,6 @@ internal sealed class WebAPIHost : WebApplicationFactory<Program>
             ["WebAPI:RateLimits:ImagePerMinute"] = "1000",
             ["WebAPI:RateLimits:SessionPerMinute"] = "1000",
             ["WebAPI:RateLimits:LogoutPerMinute"] = "1000",
-            ["WebAPI:RateLimits:PasswordPerMinute"] = "1000",
             // Off unless set (DeviceTokenOptions.Enabled); the tests about turning them off say so themselves.
             ["WebAPI:DeviceTokens:Enabled"] = "true",
         };

@@ -135,6 +135,7 @@ public static class LoginRequestHandler
         }
 
         connection.UserId = user.Id;
+        connection.PasswordAtSignIn = user.Password;
 
         // Signed in: this connection now stays for as long as the player is at character select, and has the full limits.
         // Until here it had the starting ones (PlayerUdpOptions.PreLogin...), and PreLoginTimeout to get here.

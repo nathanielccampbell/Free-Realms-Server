@@ -161,6 +161,33 @@ public class DeviceTokenRevocationTests
         Assert.AreEqual(1, await host.PurgeAsync());
     }
 
+    [TestMethod]
+    public async Task AReusedTokenAlsoEndsTheGameSessionJustHandedOut()
+    {
+        using var host = new WebAPIHost();
+        await host.StartAsync();
+
+        var first = (await host.LoginWithDeviceAsync("alice")).DeviceToken!;
+        var second = (await host.ExchangeAsync(first)).DeviceToken!;
+
+        // The newest exchange leaves a game session waiting for the Login server...
+        await host.ExchangeAsync(second);
+
+        await using (var dbContext = await host.CreateDbContextAsync())
+            Assert.IsNotNull((await dbContext.Users.AsNoTracking().SingleAsync(x => x.Username == "alice")).Session);
+
+        // ...and then an old token comes back: two parties hold the chain, so that session goes with the family.
+        await AssertRefusedAsync(host, first);
+
+        await using (var dbContext = await host.CreateDbContextAsync())
+        {
+            var alice = await dbContext.Users.AsNoTracking().SingleAsync(x => x.Username == "alice");
+
+            Assert.IsNull(alice.Session);
+            Assert.IsNull(alice.SessionCreated);
+        }
+    }
+
     // ---- the purge works in batches ----
 
     [TestMethod]

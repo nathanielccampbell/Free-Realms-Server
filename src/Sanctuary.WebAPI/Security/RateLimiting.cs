@@ -20,7 +20,6 @@ public static class RateLimiting
     public const string StatusPolicy = "status";
     public const string SessionPolicy = "session";
     public const string LogoutPolicy = "logout";
-    public const string PasswordPolicy = "password";
 
     /// <summary>
     /// Per-address fixed windows for each endpoint. Rejections are 429 with a <c>Retry-After</c> in seconds.
@@ -45,7 +44,6 @@ public static class RateLimiting
             options.AddPolicy(StatusPolicy, context => PerAddress(context, limits.StatusPerMinute, TimeSpan.FromMinutes(1)));
             options.AddPolicy(SessionPolicy, context => PerAddress(context, limits.SessionPerMinute, TimeSpan.FromMinutes(1)));
             options.AddPolicy(LogoutPolicy, context => PerAddress(context, limits.LogoutPerMinute, TimeSpan.FromMinutes(1)));
-            options.AddPolicy(PasswordPolicy, context => PerAddress(context, limits.PasswordPerMinute, TimeSpan.FromMinutes(1)));
         });
     }
 
