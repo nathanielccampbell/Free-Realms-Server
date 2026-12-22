@@ -53,6 +53,8 @@ internal sealed class WebAPIHost : WebApplicationFactory<Program>
     /// <summary>Null when this host is on Sqlite.</summary>
     private readonly MariaDbDatabase? _mariaDb = MariaDbDatabase.Rent();
 
+    private int _cleanedUp;
+
     public string Root { get; } = Path.Combine(Path.GetTempPath(), "sanctuary-webapi-tests", Guid.NewGuid().ToString("N"));
 
     public string ImagesDirectory => Path.Combine(Root, "Images");
@@ -272,7 +274,9 @@ internal sealed class WebAPIHost : WebApplicationFactory<Program>
     {
         base.Dispose(disposing);
 
-        if (!disposing)
+        // Disposing a host runs this twice, one inside the other, and the inner one ends first. Clean up only then: by the
+        // time the outer one gets here, another test's host may already be using this one's database.
+        if (!disposing || Interlocked.Exchange(ref _cleanedUp, 1) == 1)
             return;
 
         if (_mariaDb is not null)
@@ -343,8 +347,9 @@ internal sealed class WebAPIHost : WebApplicationFactory<Program>
 }
 
 /// <summary>
-/// Fails one commit the way a lost connection does: before the database has it, or after, so that only the answer is lost.
-/// It throws what the live server's strategy retries too (<see cref="TimeoutException"/>).
+/// Fails one commit, before the database has it or after, so that only the answer is lost. It throws something the live
+/// server's strategy retries too (<see cref="TimeoutException"/>). A connection that simply drops isn't retried there: the
+/// MariaDB driver reports that as an error the strategy doesn't know.
 /// </summary>
 internal sealed class FailingCommit : DbTransactionInterceptor
 {
@@ -382,7 +387,7 @@ internal sealed class FailingCommit : DbTransactionInterceptor
 
         Interlocked.Increment(ref _failures);
 
-        throw new TimeoutException("The connection was lost during a commit (FailingCommit).");
+        throw new TimeoutException("A commit failed on purpose (FailingCommit).");
     }
 }
 
@@ -404,8 +409,6 @@ internal sealed class MariaDbDatabase
     private static readonly ConcurrentBag<MariaDbDatabase> _all = [];
     private static readonly ConcurrentBag<MariaDbDatabase> _free = [];
 
-    private int _rented = 1;
-
     public string ConnectionString { get; }
 
     private MariaDbDatabase(string server)
@@ -423,20 +426,11 @@ internal sealed class MariaDbDatabase
         if (string.IsNullOrWhiteSpace(server))
             return null;
 
-        if (!_free.TryTake(out var database))
-            return new MariaDbDatabase(server);
-
-        Volatile.Write(ref database._rented, 1);
-
-        return database;
+        return _free.TryTake(out var database) ? database : new MariaDbDatabase(server);
     }
 
-    /// <summary>Once per <see cref="Rent"/>, however often it's called: disposing a host runs its Dispose twice.</summary>
-    public void Return()
-    {
-        if (Interlocked.Exchange(ref _rented, 0) == 1)
-            _free.Add(this);
-    }
+    /// <summary>Exactly once per <see cref="Rent"/>: a second time would hand one database to two hosts.</summary>
+    public void Return() => _free.Add(this);
 
     /// <summary>Everything a WebAPI test writes.</summary>
     public static async Task EmptyAsync(DatabaseContext dbContext)

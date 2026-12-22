@@ -174,8 +174,10 @@ public sealed class DeviceTokenStore
         await using var strategyContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
         var strategy = strategyContext.Database.CreateExecutionStrategy();
 
-        // A call that loses the race to replace a token is judged once more, as the reuse it has become.
-        for (var attempt = 0; attempt < 2; attempt++)
+        // A call that loses the race to replace a token is judged again, as what it has become. It can lose twice: to the
+        // exchange, and then to the one allowed retry. By then the token was replaced twice over, so the third look always
+        // finds a reuse, and the family is revoked. Two looks would refuse the call and leave the family working.
+        for (var attempt = 0; attempt < 3; attempt++)
         {
             var exchange = await strategy.ExecuteAsync(
                 ct => ExchangeOnceAsync(hash, options, address, ct),

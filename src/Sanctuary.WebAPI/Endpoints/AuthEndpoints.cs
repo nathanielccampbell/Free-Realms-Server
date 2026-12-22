@@ -289,9 +289,9 @@ public static class AuthEndpoints
         var newHash = BC.HashPassword(request.NewPassword, BC.GenerateSalt());
         var oldHash = dbUser.Password;
 
-        // One transaction: the new password never exists while an old key still works, or the other way round. Opened by
-        // the execution strategy, because the live database's retries, and EF runs nothing in a transaction opened outside
-        // a strategy that does.
+        // One transaction: the new password never exists while an old key still works, or the other way round. The
+        // execution strategy opens it: the live database setup retries, and with one that does, EF refuses to run
+        // anything in a transaction opened any other way.
         var changed = await dbContext.Database.CreateExecutionStrategy().ExecuteInTransactionAsync(
             async ct =>
             {
@@ -311,8 +311,10 @@ public static class AuthEndpoints
 
                 return true;
             },
-            // Asked only when the connection was lost during the commit. If the new hash is there, the change was saved,
-            // and trying again would find the old one gone and call a change that worked a wrong password.
+            // Asked before a failed commit is tried again. If the new hash is there, the change was saved after all, and
+            // trying again would find the old one gone and call a change that worked a wrong password. (A connection that
+            // drops during the commit isn't tried again: that is a 500, for which the launcher says to try the new
+            // password first.)
             ct => dbContext.Users.AnyAsync(x => x.Id == dbUser.Id && x.Password == newHash, ct),
             cancellationToken);
 

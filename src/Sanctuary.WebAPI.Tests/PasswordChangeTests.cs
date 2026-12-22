@@ -573,7 +573,7 @@ public class PasswordChangeTests
         }
     }
 
-    // ---- the database connection drops ----
+    // ---- the commit fails, and the database setup tries again ----
 
     [TestMethod]
     public async Task AChangeThatWasSavedButNeverConfirmedStillCounts()
