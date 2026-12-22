@@ -16,16 +16,13 @@ namespace Launcher.ViewModels;
 /// success the server signs the account out of every PC, this one included. Nothing here keeps a password: the three
 /// fields live in memory until the dialog is done with them.
 /// </summary>
-public partial class ChangePassword : Popup
+public partial class ChangePassword : PasswordPopup
 {
     private readonly ServerInfo _info;
 
     // Told the account's name once its password changed: the server signed it out on every PC, this one included.
     private readonly System.Action<string>? _onChanged;
     private readonly Logger _logger = LogManager.GetCurrentClassLogger();
-
-    [ObservableProperty]
-    private string? warning;
 
     [ObservableProperty]
     [NotifyDataErrorInfo]
@@ -58,14 +55,12 @@ public partial class ChangePassword : Popup
 
     public override string Title => App.GetText("Text.Lodge.ChangePassword.Title");
 
-    public override string? Subtitle => App.GetText("Text.Lodge.ChangePassword.Subtitle", SignInTarget.Describe(_info.Name, _info.WebApiUrl));
+    public override string? Subtitle => App.GetText("Text.Lodge.ChangePassword.Subtitle", Target);
 
-    public ChangePassword(ServerInfo info, string? signedInName = null, System.Action<string>? onChanged = null)
+    public ChangePassword(ServerInfo info, string? signedInName = null, System.Action<string>? onChanged = null) : base(info)
     {
         _info = info;
         _onChanged = onChanged;
-
-        AddSecureWarning();
 
         // The account this PC is signed in to, else the name the Sign in dialog remembered, if any; it can be changed here.
         Username = signedInName ?? (info.RememberUsername ? info.Username ?? string.Empty : string.Empty);
@@ -99,7 +94,7 @@ public partial class ChangePassword : Popup
 
         using var httpClient = HttpHelper.CreateWebApiHttpClient();
 
-        var result = await WebApiClient.ChangePasswordAsync(httpClient, _info.WebApiUrl, Username, OldPassword, NewPassword);
+        var result = await WebApiClient.ChangePasswordAsync(httpClient, WebApiUrl, Username, OldPassword, NewPassword);
 
         if (result.Status != WebApiStatus.Ok)
         {
@@ -131,13 +126,5 @@ public partial class ChangePassword : Popup
         OldPassword = string.Empty;
         NewPassword = string.Empty;
         ConfirmPassword = string.Empty;
-    }
-
-    private void AddSecureWarning()
-    {
-        if (!TransportPolicy.IsAllowed(_info.WebApiUrl))
-            Warning = App.GetText("Text.WebApi.Insecure");
-        else if (Uri.TryCreate(_info.WebApiUrl, UriKind.Absolute, out var webApiUrl) && webApiUrl.Scheme != Uri.UriSchemeHttps)
-            Warning = App.GetText("Text.Server.LocalHttpWarning");
     }
 }

@@ -1,9 +1,12 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Net.Sockets;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -54,7 +57,7 @@ public class WebApiClientTests
         var result = await WebApiClient.RegisterAsync(client, BaseUrl, "nate", "hunter22");
 
         Assert.AreEqual(WebApiStatus.Invalid, result.Status);
-        Assert.IsTrue(result.Errors.Count <= 8, $"{result.Errors.Count} messages");
+        Assert.HasCount(8, result.Errors);
         Assert.IsTrue(result.Errors.All(x => x.Length <= 200));
     }
 
@@ -92,9 +95,120 @@ public class WebApiClientTests
     [DataRow("  Test server ", "http://192.168.1.20:20040", "Test server (192.168.1.20)")]
     [DataRow("Evergrove", "not an address", "Evergrove")]
     [DataRow(null, "https://play.example.com", "? (play.example.com)")]
+    [DataRow("Evergrove (play.example.com).\n\nSign in", "https://evil.example", "Evergrove play.example.com. Sign in (evil.example)")]
+    [DataRow("Evergrove \uFF08play.example.com\uFF09\u2028\u202E", "https://evil.example", "Evergrove play.example.com (evil.example)")]
+    [DataRow("A name that goes on and on to push the address away", "https://evil.example", "A name that goes on and on to push the a\u2026 (evil.example)")]
+    [DataRow("\u202E()\n", "https://evil.example", "? (evil.example)")]
     public void A_password_dialog_names_the_server_and_the_host_it_sends_to(string? name, string webApiUrl, string expected)
     {
         Assert.AreEqual(expected, SignInTarget.Describe(name, webApiUrl));
+    }
+
+    // ---- the client for a sign-in address, against a real server on this PC ----
+
+    /// <summary>Gives every request the same answer, and counts them.</summary>
+    private sealed class LocalServer : IDisposable
+    {
+        private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+
+        private int _requests;
+
+        public int Requests => Volatile.Read(ref _requests);
+
+        public string Url { get; }
+
+        public LocalServer(string head, string body = "")
+        {
+            _listener.Start();
+
+            Url = $"http://127.0.0.1:{((IPEndPoint)_listener.LocalEndpoint).Port}";
+
+            _ = AnswerAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {head}\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}"));
+        }
+
+        private async Task AnswerAsync(byte[] answer)
+        {
+            var buffer = new byte[4096];
+
+            while (true)
+            {
+                try
+                {
+                    using var connection = await _listener.AcceptTcpClientAsync();
+
+                    Interlocked.Increment(ref _requests);
+
+                    var stream = connection.GetStream();
+
+                    _ = await stream.ReadAsync(buffer);
+                    await stream.WriteAsync(answer);
+
+                    connection.Client.Shutdown(SocketShutdown.Send);
+
+                    // Closing with part of the request unread would reset the connection under the answer.
+                    while (await stream.ReadAsync(buffer) > 0)
+                    {
+                    }
+                }
+                catch (IOException)
+                {
+                    // The launcher hung up on an answer it doesn't want.
+                }
+                catch (Exception exception) when (exception is SocketException or ObjectDisposedException)
+                {
+                    return;
+                }
+            }
+        }
+
+        public void Dispose() => _listener.Stop();
+    }
+
+    [TestMethod]
+    public async Task A_password_is_not_sent_on_to_where_an_answer_points()
+    {
+        using var elsewhere = new LocalServer("200 OK");
+        using var server = new LocalServer($"307 Temporary Redirect\r\nLocation: {elsewhere.Url}/login");
+        using var client = HttpHelper.CreateWebApiHttpClient();
+
+        var result = await WebApiClient.LoginAsync(client, server.Url, "nate", "hunter22");
+
+        Assert.AreEqual(WebApiStatus.Unexpected, result.Status);
+        Assert.AreEqual(1, server.Requests);
+        Assert.AreEqual(0, elsewhere.Requests, "the password was sent on");
+    }
+
+    [TestMethod]
+    [DataRow(1_000, true)]
+    [DataRow(HttpHelper.MaxWebApiResponseBytes, false)]
+    public async Task An_answer_that_is_far_too_long_is_not_read(int length, bool read)
+    {
+        using var server = new LocalServer("200 OK\r\nContent-Type: application/json", $$"""{"sessionId":"abc","launchArguments":"{{new string('a', length)}}"}""");
+        using var client = HttpHelper.CreateWebApiHttpClient();
+
+        var result = await WebApiClient.LoginAsync(client, server.Url, "nate", "hunter22");
+
+        Assert.AreEqual(read, result.Status == WebApiStatus.Ok, result.Status.ToString());
+    }
+
+    [TestMethod]
+    public void Nothing_with_a_password_or_token_uses_a_client_that_follows_redirects()
+    {
+        // The dialogs and Play need the running app, so this reads their source.
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+        {
+            var viewModels = Path.Combine(directory.FullName, "Launcher", "ViewModels");
+
+            if (!File.Exists(Path.Combine(viewModels, "Login.cs")))
+                continue;
+
+            foreach (var file in Directory.EnumerateFiles(viewModels, "*.cs"))
+                Assert.IsFalse(File.ReadAllText(file).Contains("HttpHelper.CreateHttpClient(", StringComparison.Ordinal), Path.GetFileName(file));
+
+            return;
+        }
+
+        Assert.Fail("Launcher/ViewModels wasn't found.");
     }
 
     [TestMethod]
