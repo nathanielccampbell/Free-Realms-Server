@@ -58,6 +58,8 @@
   <x:String x:Key="Text.Lodge.Step2.Body" xml:space="preserve"> — about 850 MB, or point to a Free Realms folder you already have.</x:String>
   <x:String x:Key="Text.Lodge.Step3.Title" xml:space="preserve">Press Play</x:String>
   <x:String x:Key="Text.Lodge.Step3.Body" xml:space="preserve"> and sign in.</x:String>
+  <x:String x:Key="Text.Lodge.OpenSource" xml:space="preserve">Evergrove is open source, built on Open Source Free Realms.</x:String>
+  <x:String x:Key="Text.Lodge.SourceCode" xml:space="preserve">Get our source code</x:String>
   <x:String x:Key="Text.Lodge.NotInstalled" xml:space="preserve">Game files not installed</x:String>
   <x:String x:Key="Text.Lodge.UseExistingFolder" xml:space="preserve">Use an existing Free Realms folder</x:String>
   <x:String x:Key="Text.Lodge.InstallOptions" xml:space="preserve">Install options</x:String>
