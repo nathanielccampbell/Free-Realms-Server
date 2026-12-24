@@ -103,8 +103,10 @@ Evergrove stands on other people's work, all published under the AGPL:
 
 - **[Open Source Free Realms](https://github.com/Open-Source-Free-Realms)**: Sanctuary, the server emulator this is
   built on, its launcher, and the official client download.
-- **raisingkaines**: the housing system, from his Sanctuary fork.
+- **raisingkaines**: the housing system and player trading, from his Sanctuary fork.
 - **JadenY**: the quest system, from Sulphural's fork.
+- **edenfps**: fishing, from a pull request to Open Source Free Realms.
+- **ImAlko** (Alexander Koldy): experience and level-ups, from a pull request to Open Source Free Realms.
 - Everyone who contributed to Sanctuary upstream; the git history credits each of them.
 
 The Evergrove wordmark is set in **Almendra** by Ana Sanfelippo, under the SIL Open Font License

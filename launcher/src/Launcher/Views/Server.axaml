@@ -3,6 +3,7 @@
              xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:h="using:Launcher.Helpers"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:md="clr-namespace:LiveMarkdown.Avalonia;assembly=LiveMarkdown.Avalonia"
              xmlns:vm="using:Launcher.ViewModels"
@@ -77,9 +78,10 @@
 
     <!-- Content: Evergrove's own two columns, or another server's own description -->
     <Grid Grid.Row="1"
-          Margin="40,8,40,24"
+          Margin="40,8,40,16"
           ColumnDefinitions="*,44,*"
-          IsVisible="{Binding IsDefaultServer}">
+          IsVisible="{Binding IsDefaultServer}"
+          RowDefinitions="*,Auto">
 
       <StackPanel Grid.Column="0" Spacing="16">
         <TextBlock Classes="lodge-label" Text="{StaticResource Text.Lodge.InTheGrove}" />
@@ -218,6 +220,19 @@
             </TextBlock>
           </Grid>
         </StackPanel>
+      </StackPanel>
+
+      <!-- Keep this line: section 13 of the AGPL has a public server offer its players the source code. -->
+      <StackPanel Grid.Row="1"
+                  Grid.ColumnSpan="3"
+                  Orientation="Horizontal"
+                  Spacing="6">
+        <TextBlock Classes="lodge-meta" Text="{StaticResource Text.Lodge.OpenSource}" />
+        <Button Classes="lodge-link"
+                Command="{Binding OpenSourceCodeCommand}"
+                ToolTip.Tip="{x:Static h:Constants.UpdateRepositoryUrl}">
+          <TextBlock Text="{StaticResource Text.Lodge.SourceCode}" />
+        </Button>
       </StackPanel>
     </Grid>
 

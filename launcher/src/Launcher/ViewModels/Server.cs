@@ -144,6 +144,10 @@ public partial class Server : ObservableObject
         }
     }
 
+    /// <summary>Opens the repository this launcher and Evergrove's server are built from.</summary>
+    [RelayCommand]
+    private Task OpenSourceCodeAsync() => App.GetWindow().Launcher.LaunchUriAsync(new Uri(Constants.UpdateRepositoryUrl));
+
     [RelayCommand(AllowConcurrentExecutions = false)]
     public Task RefreshAsync() => RefreshStatusAsync(notify: true);
 
