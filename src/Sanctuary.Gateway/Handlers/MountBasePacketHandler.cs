@@ -3,6 +3,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.IO;
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
@@ -31,10 +33,10 @@ public static class MountBasePacketHandler
 
         return opCode switch
         {
-            PacketMountRequest.OpCode => PacketMountRequestHandler.HandlePacket(connection, reader.Span),
-            PacketDismountRequest.OpCode => PacketDismountRequestHandler.HandlePacket(connection),
-            PacketMountSpawn.OpCode => PacketMountSpawnHandler.HandlePacket(connection, reader.Span),
-            PacketMountSpawnByItemDefinitionId.OpCode => PacketMountSpawnByItemDefinitionIdHandler.HandlePacket(connection, reader.Span),
+            MountRequest.PacketNumber => PacketMountRequestHandler.HandlePacket(connection, reader.Span),
+            MountDismountRequest.PacketNumber => PacketDismountRequestHandler.HandlePacket(connection),
+            MountSpawn.PacketNumber => PacketMountSpawnHandler.HandlePacket(connection, reader.Span),
+            MountSpawnByItemDefinitionId.PacketNumber => PacketMountSpawnByItemDefinitionIdHandler.HandlePacket(connection, reader.Span),
             _ => false
         };
     }

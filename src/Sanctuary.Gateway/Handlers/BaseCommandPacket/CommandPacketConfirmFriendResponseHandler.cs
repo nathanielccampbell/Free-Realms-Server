@@ -5,6 +5,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.Helpers;
 using Sanctuary.Database;
 using Sanctuary.Database.Entities;
@@ -34,28 +36,28 @@ public static class CommandPacketConfirmFriendResponseHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!CommandPacketConfirmFriendResponse.TryDeserialize(data, out var packet))
+        if (!CommandConfirmFriendResponse.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(CommandPacketConfirmFriendResponse));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(CommandConfirmFriendResponse));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(CommandPacketConfirmFriendResponse), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(CommandConfirmFriendResponse), packet);
 
-        if (!connection.Player.IncomingFriendRequests.Contains(packet.Guid))
+        if (!connection.Player.IncomingFriendRequests.Contains(packet.EntityId))
             return true;
 
-        if (!_zoneManager.TryGetPlayer(packet.Guid, out var player))
+        if (!_zoneManager.TryGetPlayer(packet.EntityId, out var player))
             return true;
 
         var friendMessagePacket = new FriendMessagePacket();
 
-        switch (packet.Status)
+        switch (packet.Response)
         {
             case 0:
                 if (connection.Player.Friends.Any(x => x.Guid == player.Guid))
                 {
-                    connection.Player.IncomingFriendRequests.TryRemove(packet.Guid);
+                    connection.Player.IncomingFriendRequests.TryRemove(packet.EntityId);
                     return true;
                 }
 
@@ -77,7 +79,7 @@ public static class CommandPacketConfirmFriendResponseHandler
                 return true;
         }
 
-        connection.Player.IncomingFriendRequests.TryRemove(packet.Guid);
+        connection.Player.IncomingFriendRequests.TryRemove(packet.EntityId);
 
         friendMessagePacket.Guid = connection.Player.Guid;
         friendMessagePacket.Name = connection.Player.Name;

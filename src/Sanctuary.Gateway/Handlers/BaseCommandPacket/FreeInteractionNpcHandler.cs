@@ -3,6 +3,8 @@ using System;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
 
@@ -21,13 +23,13 @@ public static class FreeInteractionNpcHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!FreeInteractionNpc.TryDeserialize(data, out var freeInteractionNpc))
+        if (!CommandFreeInteractionNpc.TryRead(data, out var freeInteractionNpc))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(FreeInteractionNpc));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(CommandFreeInteractionNpc));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(FreeInteractionNpc), freeInteractionNpc);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(CommandFreeInteractionNpc), freeInteractionNpc);
         return true;
     }
 }

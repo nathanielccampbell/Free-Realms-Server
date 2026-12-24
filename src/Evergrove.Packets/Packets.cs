@@ -7,7 +7,7 @@ using Evergrove.Wire;
 
 namespace Evergrove.Packets;
 
-public interface IServerPacket
+public partial interface IServerPacket
 {
     void WriteTo(WireWriter writer);
 }
@@ -15,6 +15,48 @@ public interface IServerPacket
 public interface IClientPacket<TSelf> where TSelf : class, IClientPacket<TSelf>
 {
     static abstract bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out TSelf? packet);
+}
+
+public sealed record CharacterName(int FirstNamePartId, int LastNameFrontPartId, int LastNameBackPartId, string FirstName, string LastName)
+{
+    public void WriteTo(WireWriter writer)
+    {
+        writer.I32(FirstNamePartId);
+        writer.I32(LastNameFrontPartId);
+        writer.I32(LastNameBackPartId);
+        writer.Text(FirstName);
+        writer.Text(LastName);
+    }
+    public static bool TryRead(ref WireReader reader, out CharacterName value)
+    {
+        if (!reader.I32(out int firstNamePartId))
+        {
+            value = null!;
+            return false;
+        }
+        if (!reader.I32(out int lastNameFrontPartId))
+        {
+            value = null!;
+            return false;
+        }
+        if (!reader.I32(out int lastNameBackPartId))
+        {
+            value = null!;
+            return false;
+        }
+        if (!reader.Text(out string firstName))
+        {
+            value = null!;
+            return false;
+        }
+        if (!reader.Text(out string lastName))
+        {
+            value = null!;
+            return false;
+        }
+        value = new CharacterName(firstNamePartId, lastNameFrontPartId, lastNameBackPartId, firstName, lastName);
+        return true;
+    }
 }
 
 public sealed record InventoryEquippedRemove(int EquipmentSlotId, int JobId) : IClientPacket<InventoryEquippedRemove>
@@ -286,6 +328,740 @@ public sealed record InventoryUseStyleCardByItemRecord(int ItemDefinitionId) : I
             return false;
         }
         packet = new InventoryUseStyleCardByItemRecord(itemDefinitionId);
+        return true;
+    }
+}
+
+public sealed record CommandEndDialog : IClientPacket<CommandEndDialog>
+{
+    public const short FamilyNumber = 26;
+
+    public const short PacketNumber = 4;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out CommandEndDialog? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new CommandEndDialog();
+        return true;
+    }
+}
+
+public sealed record CommandDialogResponse(int ButtonIndex) : IClientPacket<CommandDialogResponse>
+{
+    public const short FamilyNumber = 26;
+
+    public const short PacketNumber = 6;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out CommandDialogResponse? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int buttonIndex))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new CommandDialogResponse(buttonIndex);
+        return true;
+    }
+}
+
+public sealed record CommandInteractRequest(ulong EntityId, byte Unknown1) : IClientPacket<CommandInteractRequest>
+{
+    public const short FamilyNumber = 26;
+
+    public const short PacketNumber = 8;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out CommandInteractRequest? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U64(out ulong entityId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U8(out byte unknown1))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new CommandInteractRequest(entityId, unknown1);
+        return true;
+    }
+}
+
+public sealed record CommandInteractionSelect(ulong EntityId, int InteractionId) : IClientPacket<CommandInteractionSelect>
+{
+    public const short FamilyNumber = 26;
+
+    public const short PacketNumber = 10;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out CommandInteractionSelect? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U64(out ulong entityId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int interactionId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new CommandInteractionSelect(entityId, interactionId);
+        return true;
+    }
+}
+
+public sealed record CommandInteractionStartWheel : IClientPacket<CommandInteractionStartWheel>
+{
+    public const short FamilyNumber = 26;
+
+    public const short PacketNumber = 11;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out CommandInteractionStartWheel? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new CommandInteractionStartWheel();
+        return true;
+    }
+}
+
+public sealed record CommandSetProfile(int JobId) : IClientPacket<CommandSetProfile>
+{
+    public const short FamilyNumber = 26;
+
+    public const short PacketNumber = 13;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out CommandSetProfile? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int jobId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new CommandSetProfile(jobId);
+        return true;
+    }
+}
+
+public sealed record CommandAddFriendRequest(string Name) : IClientPacket<CommandAddFriendRequest>
+{
+    public const short FamilyNumber = 26;
+
+    public const short PacketNumber = 14;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out CommandAddFriendRequest? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Text(out string name))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new CommandAddFriendRequest(name);
+        return true;
+    }
+}
+
+public sealed record CommandRemoveFriendRequest(CharacterName CharacterName) : IClientPacket<CommandRemoveFriendRequest>
+{
+    public const short FamilyNumber = 26;
+
+    public const short PacketNumber = 15;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out CommandRemoveFriendRequest? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!CharacterName.TryRead(ref reader, out CharacterName characterName))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new CommandRemoveFriendRequest(characterName);
+        return true;
+    }
+}
+
+public sealed record CommandConfirmFriendResponse(ulong EntityId, int Response, CharacterName CharacterName) : IClientPacket<CommandConfirmFriendResponse>
+{
+    public const short FamilyNumber = 26;
+
+    public const short PacketNumber = 17;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out CommandConfirmFriendResponse? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U64(out ulong entityId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int response))
+        {
+            packet = null;
+            return false;
+        }
+        if (!CharacterName.TryRead(ref reader, out CharacterName characterName))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new CommandConfirmFriendResponse(entityId, response, characterName);
+        return true;
+    }
+}
+
+public sealed record CommandSelectPlayer(ulong OwnEntityId, ulong TargetEntityId) : IClientPacket<CommandSelectPlayer>
+{
+    public const short FamilyNumber = 26;
+
+    public const short PacketNumber = 19;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out CommandSelectPlayer? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U64(out ulong ownEntityId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U64(out ulong targetEntityId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new CommandSelectPlayer(ownEntityId, targetEntityId);
+        return true;
+    }
+}
+
+public sealed record CommandFreeInteractionNpc : IClientPacket<CommandFreeInteractionNpc>
+{
+    public const short FamilyNumber = 26;
+
+    public const short PacketNumber = 20;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out CommandFreeInteractionNpc? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new CommandFreeInteractionNpc();
+        return true;
+    }
+}
+
+public sealed record CommandFriendsPositionRequest : IClientPacket<CommandFriendsPositionRequest>
+{
+    public const short FamilyNumber = 26;
+
+    public const short PacketNumber = 21;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out CommandFriendsPositionRequest? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new CommandFriendsPositionRequest();
+        return true;
+    }
+}
+
+public sealed record CommandQuestAbandon(int QuestId) : IClientPacket<CommandQuestAbandon>
+{
+    public const short FamilyNumber = 26;
+
+    public const short PacketNumber = 23;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out CommandQuestAbandon? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int questId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new CommandQuestAbandon(questId);
+        return true;
+    }
+}
+
+public sealed record CommandIgnoreRequest(CharacterName CharacterName, bool Ignore) : IClientPacket<CommandIgnoreRequest>
+{
+    public const short FamilyNumber = 26;
+
+    public const short PacketNumber = 30;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out CommandIgnoreRequest? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!CharacterName.TryRead(ref reader, out CharacterName characterName))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Bool(out bool ignore))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new CommandIgnoreRequest(characterName, ignore);
+        return true;
+    }
+}
+
+public sealed record CommandChatChannelOn(string ChannelName) : IClientPacket<CommandChatChannelOn>
+{
+    public const short FamilyNumber = 26;
+
+    public const short PacketNumber = 32;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out CommandChatChannelOn? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Text(out string channelName))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new CommandChatChannelOn(channelName);
+        return true;
+    }
+}
+
+public sealed record CommandChatChannelOff(string ChannelName) : IClientPacket<CommandChatChannelOff>
+{
+    public const short FamilyNumber = 26;
+
+    public const short PacketNumber = 33;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out CommandChatChannelOff? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Text(out string channelName))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new CommandChatChannelOff(channelName);
+        return true;
+    }
+}
+
+public sealed record CommandClosedMinigameEndScreen : IClientPacket<CommandClosedMinigameEndScreen>
+{
+    public const short FamilyNumber = 26;
+
+    public const short PacketNumber = 42;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out CommandClosedMinigameEndScreen? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new CommandClosedMinigameEndScreen();
+        return true;
+    }
+}
+
+public sealed record MountRequest(ulong EntityId, int SeatId, bool Unknown1, bool Unknown2) : IClientPacket<MountRequest>
+{
+    public const short FamilyNumber = 168;
+
+    public const byte PacketNumber = 1;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out MountRequest? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U8(out byte packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U64(out ulong entityId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int seatId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Bool(out bool unknown1))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Bool(out bool unknown2))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new MountRequest(entityId, seatId, unknown1, unknown2);
+        return true;
+    }
+}
+
+public sealed record MountDismountRequest : IClientPacket<MountDismountRequest>
+{
+    public const short FamilyNumber = 168;
+
+    public const byte PacketNumber = 3;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out MountDismountRequest? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U8(out byte packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new MountDismountRequest();
+        return true;
+    }
+}
+
+public sealed record MountSpawn(int MountId) : IClientPacket<MountSpawn>
+{
+    public const short FamilyNumber = 168;
+
+    public const byte PacketNumber = 6;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out MountSpawn? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U8(out byte packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int mountId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new MountSpawn(mountId);
+        return true;
+    }
+}
+
+public sealed record MountSpawnByItemDefinitionId(int ItemDefinitionId, bool Unknown1) : IClientPacket<MountSpawnByItemDefinitionId>
+{
+    public const short FamilyNumber = 168;
+
+    public const byte PacketNumber = 8;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out MountSpawnByItemDefinitionId? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U8(out byte packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int itemDefinitionId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Bool(out bool unknown1))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new MountSpawnByItemDefinitionId(itemDefinitionId, unknown1);
         return true;
     }
 }

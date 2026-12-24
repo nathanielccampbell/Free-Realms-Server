@@ -5,6 +5,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.Helpers;
 using Sanctuary.Database;
 using Sanctuary.Game;
@@ -32,15 +34,15 @@ public static class CommandPacketRemoveFriendRequestHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!CommandPacketRemoveFriendRequest.TryDeserialize(data, out var packet))
+        if (!CommandRemoveFriendRequest.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(CommandPacketRemoveFriendRequest));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(CommandRemoveFriendRequest));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(CommandPacketRemoveFriendRequest), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(CommandRemoveFriendRequest), packet);
 
-        Handle(connection, packet.Name);
+        Handle(connection, new NameData { FirstName = packet.CharacterName.FirstName, LastName = packet.CharacterName.LastName });
 
         return true;
     }

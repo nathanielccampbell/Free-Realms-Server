@@ -4,6 +4,8 @@ using System.Linq;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Game;
 using Sanctuary.Game.Entities;
 using Sanctuary.Game.Helpers;
@@ -32,15 +34,15 @@ public static class PacketMountSpawnHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!PacketMountSpawn.TryDeserialize(data, out var packetMountSpawn))
+        if (!MountSpawn.TryRead(data, out var packetMountSpawn))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(PacketMountSpawn));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(MountSpawn));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(PacketMountSpawn), packetMountSpawn);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(MountSpawn), packetMountSpawn);
 
-        var mountInfo = connection.Player.Mounts.SingleOrDefault(x => x.Id == packetMountSpawn.Id);
+        var mountInfo = connection.Player.Mounts.SingleOrDefault(x => x.Id == packetMountSpawn.MountId);
 
         if (mountInfo is null)
             return true;

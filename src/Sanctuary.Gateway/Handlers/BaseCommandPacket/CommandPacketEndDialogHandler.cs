@@ -3,6 +3,8 @@ using System;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Game.Quests;
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
@@ -22,9 +24,9 @@ public static class CommandPacketEndDialogHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!CommandPacketEndDialog.TryDeserialize(data, out _))
+        if (!CommandEndDialog.TryRead(data, out _))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(CommandPacketEndDialog));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(CommandEndDialog));
             return false;
         }
 
