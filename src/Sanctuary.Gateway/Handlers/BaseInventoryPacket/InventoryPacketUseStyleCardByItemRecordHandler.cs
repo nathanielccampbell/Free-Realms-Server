@@ -4,6 +4,8 @@ using System.Linq;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
 
@@ -22,13 +24,13 @@ public static class InventoryPacketUseStyleCardByItemRecordHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!InventoryPacketUseStyleCardByItemRecord.TryDeserialize(data, out var packet))
+        if (!InventoryUseStyleCardByItemRecord.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(InventoryPacketUseStyleCardByItemRecord));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(InventoryUseStyleCardByItemRecord));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(InventoryPacketUseStyleCardByItemRecord), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(InventoryUseStyleCardByItemRecord), packet);
 
         var clientItem = connection.Player.Items.FirstOrDefault(x => x.Definition == packet.ItemDefinitionId);
 

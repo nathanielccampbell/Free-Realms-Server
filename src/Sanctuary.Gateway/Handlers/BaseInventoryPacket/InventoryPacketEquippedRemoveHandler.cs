@@ -5,6 +5,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.Helpers;
 using Sanctuary.Database;
 using Sanctuary.Game;
@@ -31,13 +33,13 @@ public static class InventoryPacketEquippedRemoveHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!InventoryPacketEquippedRemove.TryDeserialize(data, out var inventoryPacketEquippedRemove))
+        if (!InventoryEquippedRemove.TryRead(data, out var inventoryPacketEquippedRemove))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(InventoryPacketEquippedRemove));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(InventoryEquippedRemove));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(InventoryPacketEquippedRemove), inventoryPacketEquippedRemove);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(InventoryEquippedRemove), inventoryPacketEquippedRemove);
 
         // Each unequip queues a database write. While too many are waiting, refuse the packet before anything changes,
         // so a client can't queue them faster than the database saves them.
@@ -49,17 +51,17 @@ public static class InventoryPacketEquippedRemoveHandler
             return true;
         }
 
-        var profile = connection.Player.Profiles.SingleOrDefault(x => x.Id == inventoryPacketEquippedRemove.ProfileId);
+        var profile = connection.Player.Profiles.SingleOrDefault(x => x.Id == inventoryPacketEquippedRemove.JobId);
 
         if (profile is null)
         {
-            _logger.LogWarning("Invalid player profile id. {id}", inventoryPacketEquippedRemove.ProfileId);
+            _logger.LogWarning("Invalid player profile id. {id}", inventoryPacketEquippedRemove.JobId);
             return true;
         }
 
-        if (!profile.Items.TryGetValue(inventoryPacketEquippedRemove.Slot, out var profileItem))
+        if (!profile.Items.TryGetValue(inventoryPacketEquippedRemove.EquipmentSlotId, out var profileItem))
         {
-            _logger.LogWarning("User tried to unequip empty slot. {slot}", inventoryPacketEquippedRemove.Slot);
+            _logger.LogWarning("User tried to unequip empty slot. {slot}", inventoryPacketEquippedRemove.EquipmentSlotId);
             return true;
         }
 
@@ -83,10 +85,10 @@ public static class InventoryPacketEquippedRemoveHandler
             return true;
         }
 
-        profile.Items.Remove(inventoryPacketEquippedRemove.Slot);
+        profile.Items.Remove(inventoryPacketEquippedRemove.EquipmentSlotId);
 
         var characterId = GuidHelper.GetPlayerId(connection.Player.Guid);
-        var profileId = inventoryPacketEquippedRemove.ProfileId;
+        var profileId = inventoryPacketEquippedRemove.JobId;
         var itemId = profileItem.Id;
 
         connection.QueueWork(() =>
@@ -122,8 +124,8 @@ public static class InventoryPacketEquippedRemoveHandler
 
         var clientUpdatePacketUnequipSlot = new ClientUpdatePacketUnequipSlot();
 
-        clientUpdatePacketUnequipSlot.Slot = inventoryPacketEquippedRemove.Slot;
-        clientUpdatePacketUnequipSlot.ProfileId = inventoryPacketEquippedRemove.ProfileId;
+        clientUpdatePacketUnequipSlot.Slot = inventoryPacketEquippedRemove.EquipmentSlotId;
+        clientUpdatePacketUnequipSlot.ProfileId = inventoryPacketEquippedRemove.JobId;
 
         connection.SendTunneled(clientUpdatePacketUnequipSlot);
 
@@ -133,18 +135,18 @@ public static class InventoryPacketEquippedRemoveHandler
 
         playerUpdatePacketEquipItemChange.Id = clientItem.Id;
 
-        playerUpdatePacketEquipItemChange.Attachment.Slot = inventoryPacketEquippedRemove.Slot;
+        playerUpdatePacketEquipItemChange.Attachment.Slot = inventoryPacketEquippedRemove.EquipmentSlotId;
 
-        playerUpdatePacketEquipItemChange.ProfileId = inventoryPacketEquippedRemove.ProfileId;
+        playerUpdatePacketEquipItemChange.ProfileId = inventoryPacketEquippedRemove.JobId;
 
         playerUpdatePacketEquipItemChange.WieldType = connection.Player.GetWieldType();
 
-        if (inventoryPacketEquippedRemove.ProfileId == connection.Player.ActiveProfileId)
+        if (inventoryPacketEquippedRemove.JobId == connection.Player.ActiveProfileId)
             connection.Player.SendTunneledToVisible(playerUpdatePacketEquipItemChange);
 
         connection.Player.SendToolbar();
 
-        connection.Player.RefreshWeaponFlair(inventoryPacketEquippedRemove.ProfileId, inventoryPacketEquippedRemove.Slot);
+        connection.Player.RefreshWeaponFlair(inventoryPacketEquippedRemove.JobId, inventoryPacketEquippedRemove.EquipmentSlotId);
 
         return true;
     }

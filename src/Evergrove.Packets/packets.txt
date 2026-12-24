@@ -1,0 +1,25 @@
+# The game's packets: numbers, fields and types. packetgen.py turns this into Packets.cs (see README.md).
+# Source: the game client's own code (it writes and reads every packet), checked against recordings of the original servers.
+
+family Inventory i16 42 i16
+in EquippedRemove 2
+  EquipmentSlotId i32
+  JobId i32
+in EquipByGuid 3
+  ItemId i32
+  JobId i32
+  EquipmentSlotId i32
+in ItemActionBarAssign 6
+  ActionBarSlotId i32
+  ItemId i32
+in EquipByItemRecord 8
+  ItemDefinitionId i32
+  TintId i32
+  JobId i32
+  EquipmentSlotId i32
+in UseStyleCard 10
+  ItemId i32
+in PreviewStyleCard 11
+  ItemDefinitionId i32
+in UseStyleCardByItemRecord 12
+  ItemDefinitionId i32

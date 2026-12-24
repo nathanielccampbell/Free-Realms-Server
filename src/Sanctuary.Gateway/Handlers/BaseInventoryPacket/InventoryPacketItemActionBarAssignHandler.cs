@@ -5,6 +5,8 @@ using System.Linq;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Game;
 using Sanctuary.Game.Entities;
 using Sanctuary.Packet;
@@ -28,17 +30,17 @@ public static class InventoryPacketItemActionBarAssignHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!InventoryPacketItemActionBarAssign.TryDeserialize(data, out var packet))
+        if (!InventoryItemActionBarAssign.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(InventoryPacketItemActionBarAssign));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(InventoryItemActionBarAssign));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(InventoryPacketItemActionBarAssign), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(InventoryItemActionBarAssign), packet);
 
         // A real client only names one of the bar's four slots. Any other slot number would add an entry the client never
         // shows, and, for an item on cooldown, a scheduled re-enable packet that every zone tick walks until it is sent.
-        if (!Player.IsItemActionBarSlot(packet.Slot))
+        if (!Player.IsItemActionBarSlot(packet.ActionBarSlotId))
             return true;
 
         var clientUpdatePacketUpdateActionBarSlot = new ClientUpdatePacketUpdateActionBarSlot
@@ -46,7 +48,7 @@ public static class InventoryPacketItemActionBarAssignHandler
             Data =
             {
                 Id = 2,
-                Slot = packet.Slot
+                Slot = packet.ActionBarSlotId
             }
         };
 
@@ -56,17 +58,17 @@ public static class InventoryPacketItemActionBarAssignHandler
         }
 
         // Cancel any previously scheduled slot packet for this action bar and slot since it's being reassigned
-        connection.Player.CancelScheduledSlotPacket(2, packet.Slot);
+        connection.Player.CancelScheduledSlotPacket(2, packet.ActionBarSlotId);
 
-        if (packet.Guid == 0)
+        if (packet.ItemId == 0)
         {
             clientUpdatePacketUpdateActionBarSlot.Slot.IsEmpty = true;
 
-            connection.Player.ActionBars[2].Slots.Remove(packet.Slot);
+            connection.Player.ActionBars[2].Slots.Remove(packet.ActionBarSlotId);
 
             if (connection.Player.ActionBarItemGuids.ContainsKey(2))
             {
-                connection.Player.ActionBarItemGuids[2].Remove(packet.Slot);
+                connection.Player.ActionBarItemGuids[2].Remove(packet.ActionBarSlotId);
             }
 
             connection.SendTunneled(clientUpdatePacketUpdateActionBarSlot);
@@ -74,17 +76,17 @@ public static class InventoryPacketItemActionBarAssignHandler
             return true;
         }
 
-        var clientItem = connection.Player.Items.SingleOrDefault(x => x.Id == packet.Guid);
+        var clientItem = connection.Player.Items.SingleOrDefault(x => x.Id == packet.ItemId);
 
         if (clientItem is null)
         {
-            _logger.LogWarning("User tried to equip unknown item. {guid}", packet.Guid);
+            _logger.LogWarning("User tried to equip unknown item. {guid}", packet.ItemId);
             return true;
         }
 
         if (!_resourceManager.ClientItemDefinitions.TryGetValue(clientItem.Definition, out var clientItemDefinition))
         {
-            _logger.LogWarning("User tried to equip unknown item definition. {guid} {definition}", packet.Guid, clientItem.Definition);
+            _logger.LogWarning("User tried to equip unknown item definition. {guid} {definition}", packet.ItemId, clientItem.Definition);
             return true;
         }
 
@@ -95,11 +97,11 @@ public static class InventoryPacketItemActionBarAssignHandler
         {
             connection.Player.ActionBarItemGuids[2] = new Dictionary<int, int>();
         }
-        connection.Player.ActionBarItemGuids[2][packet.Slot] = packet.Guid;
+        connection.Player.ActionBarItemGuids[2][packet.ActionBarSlotId] = packet.ItemId;
 
         if (connection.Player.TryGetItemCooldown(clientItemDefinition.Id, out var totalCooldownMs, out var elapsedCooldownMs))
         {
-            connection.Player.ActionBars[2].Slots[packet.Slot] = new Packet.Common.ActionBarSlot
+            connection.Player.ActionBars[2].Slots[packet.ActionBarSlotId] = new Packet.Common.ActionBarSlot
             {
                 IsEmpty = false,
                 IconId = clientItemDefinition.Icon.Id,
@@ -114,7 +116,7 @@ public static class InventoryPacketItemActionBarAssignHandler
                 ForceDismount = true
             };
 
-            connection.Player.StartActionBarCooldown(2, packet.Slot, clientItemDefinition.Icon.Id,
+            connection.Player.StartActionBarCooldown(2, packet.ActionBarSlotId, clientItemDefinition.Icon.Id,
                 clientItemDefinition.NameId, clientItem.Count, totalCooldownMs, iconTintId, elapsedCooldownMs);
 
             return true;
@@ -138,7 +140,7 @@ public static class InventoryPacketItemActionBarAssignHandler
         clientUpdatePacketUpdateActionBarSlot.Slot.ForceDismount = true;
         clientUpdatePacketUpdateActionBarSlot.Slot.Unknown15 = 1000;
 
-        connection.Player.ActionBars[2].Slots[packet.Slot] = new Packet.Common.ActionBarSlot
+        connection.Player.ActionBars[2].Slots[packet.ActionBarSlotId] = new Packet.Common.ActionBarSlot
         {
             IsEmpty = false,
             IconId = clientItemDefinition.Icon.Id,

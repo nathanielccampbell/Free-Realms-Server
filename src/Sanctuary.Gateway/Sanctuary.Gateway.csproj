@@ -17,6 +17,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Evergrove.Packets\Evergrove.Packets.csproj" />
     <ProjectReference Include="..\Sanctuary.Core\Sanctuary.Core.csproj" />
     <ProjectReference Include="..\Sanctuary.Database\Sanctuary.Database.csproj" />
     <ProjectReference Include="..\Sanctuary.Game\Sanctuary.Game.csproj" />
