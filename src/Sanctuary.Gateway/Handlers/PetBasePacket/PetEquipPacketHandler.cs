@@ -5,6 +5,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.Helpers;
 using Sanctuary.Database;
 using Sanctuary.Database.Entities;
@@ -34,13 +36,13 @@ public static class PetEquipPacketHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!PetEquipPacket.TryDeserialize(data, out var petEquipPacket))
+        if (!PetEquip.TryRead(data, out var petEquipPacket))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(PetEquipPacket));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(PetEquip));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(PetEquipPacket), petEquipPacket);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(PetEquip), petEquipPacket);
 
         // Evergrove: one pet request every PetHelper.RequestIntervalMs, and one that comes sooner waits its turn. An equip
         // saves and is shown to everyone nearby.
@@ -50,13 +52,13 @@ public static class PetEquipPacketHandler
         return true;
     }
 
-    private static void Equip(GatewayConnection connection, PetEquipPacket petEquipPacket)
+    private static void Equip(GatewayConnection connection, PetEquip petEquipPacket)
     {
         var player = connection.Player;
         var pet = player.Pet;
         var petClientInfo = player.GetActivePetClientInfo();
 
-        if (pet is null || petClientInfo is null || pet.Guid != player.ActivePetGuid || !PetHelper.PetClothingSlots.Contains(petEquipPacket.Slot))
+        if (pet is null || petClientInfo is null || pet.Guid != player.ActivePetGuid || !PetHelper.PetClothingSlots.Contains(petEquipPacket.EquipmentSlotId))
             return;
 
         var characterId = GuidHelper.GetPlayerId(player.Guid);
@@ -73,10 +75,10 @@ public static class PetEquipPacketHandler
         if (!petEquipPacket.Unequip)
         {
             dbItem = dbContext.Items.SingleOrDefault(item => item.CharacterId == characterId
-                && item.Id == petEquipPacket.ItemGuid && item.Count > 0);
+                && item.Id == petEquipPacket.ItemId && item.Count > 0);
 
             if (dbItem is null || !_resourceManager.ClientItemDefinitions.TryGetValue(dbItem.Definition, out clientItemDefinition)
-                || !PetHelper.CanWearClothing(petClientInfo, clientItemDefinition, petEquipPacket.Slot))
+                || !PetHelper.CanWearClothing(petClientInfo, clientItemDefinition, petEquipPacket.EquipmentSlotId))
             {
                 return;
             }
@@ -84,7 +86,7 @@ public static class PetEquipPacketHandler
 
         foreach (var equippedItem in dbPet.Items.Where(item =>
             _resourceManager.ClientItemDefinitions.TryGetValue(item.Definition, out var definition)
-                && definition.Slot == petEquipPacket.Slot).ToArray())
+                && definition.Slot == petEquipPacket.EquipmentSlotId).ToArray())
         {
             dbPet.Items.Remove(equippedItem);
         }
@@ -106,7 +108,7 @@ public static class PetEquipPacketHandler
             petClientInfo.ItemGuids.AddRange(itemGuids);
 
             if (attachment is null)
-                PetHelper.UnequipItem(player, pet, petEquipPacket.Slot);
+                PetHelper.UnequipItem(player, pet, petEquipPacket.EquipmentSlotId);
             else
                 PetHelper.EquipItem(player, pet, equippedItemGuid, attachment);
 
@@ -116,7 +118,7 @@ public static class PetEquipPacketHandler
         connection.SendTunneled(new PetEquipPacket
         {
             Unequip = petEquipPacket.Unequip,
-            Slot = petEquipPacket.Slot,
+            Slot = petEquipPacket.EquipmentSlotId,
             ItemGuid = equippedItemGuid
         });
     }

@@ -7,6 +7,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.Helpers;
 using Sanctuary.Database;
 using Sanctuary.Database.Entities;
@@ -39,19 +41,19 @@ public static class ClientHousingPacketRequestPlayerHousesHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!ClientHousingPacketRequestPlayerHouses.TryDeserialize(data, out var packet))
+        if (!HousingRequestPlayerHouses.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}. ( {data} )", nameof(ClientHousingPacketRequestPlayerHouses),
+            _logger.LogError("Failed to deserialize {packet}. ( {data} )", nameof(HousingRequestPlayerHouses),
                 PacketLog.Hex(data));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet.", nameof(ClientHousingPacketRequestPlayerHouses));
+        _logger.LogTrace("Received {name} packet.", nameof(HousingRequestPlayerHouses));
 
-        if (!packet.IsTargeted || packet.PlayerGuid == connection.Player.Guid)
+        if (packet.EntityId == 0 || packet.EntityId == connection.Player.Guid)
             SendHouseList(connection);
         else
-            SendTargetHouseList(connection, packet.PlayerGuid);
+            SendTargetHouseList(connection, packet.EntityId);
 
         return true;
     }
@@ -81,7 +83,7 @@ public static class ClientHousingPacketRequestPlayerHousesHandler
     /// Answers "Go to House" on another player with the houses that player bought which the requester may enter (see
     /// <see cref="HouseAccess.MayEnter"/>). Houses another character on the same account bought aren't listed, so the
     /// list doesn't tell visitors which characters share an account. Picking one sends
-    /// <see cref="ClientHousingPacketEnterRequest"/>, which checks the same rule again.
+    /// <see cref="HousingEnterRequest"/>, which checks the same rule again.
     /// </summary>
     private static void SendTargetHouseList(GatewayConnection connection, ulong ownerGuid)
     {

@@ -3,6 +3,8 @@ using System;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Game.Zones;
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
@@ -22,16 +24,16 @@ public static class ClientHousingPacketPickupFixtureHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!ClientHousingPacketPickupFixture.TryDeserialize(data, out var packet))
+        if (!HousingPickupFixture.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(ClientHousingPacketPickupFixture));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(HousingPickupFixture));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(ClientHousingPacketPickupFixture), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(HousingPickupFixture), packet);
 
         if (connection.Player.Zone is HousingZone zone)
-            zone.Runtime.PickupFixture(connection.Player, packet.FixtureGuid);
+            zone.Runtime.PickupFixture(connection.Player, packet.FixtureId);
 
         return true;
     }

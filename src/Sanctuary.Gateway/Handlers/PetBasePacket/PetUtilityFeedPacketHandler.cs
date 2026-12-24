@@ -4,6 +4,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Database;
 using Sanctuary.Database.Entities;
 using Sanctuary.Game;
@@ -31,13 +33,13 @@ public static class PetUtilityFeedPacketHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!PetUtilityFeedPacket.TryDeserialize(data, out var petUtilityFeedPacket))
+        if (!PetUtilityFeed.TryRead(data, out var petUtilityFeedPacket))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(PetUtilityFeedPacket));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(PetUtilityFeed));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(PetUtilityFeedPacket), petUtilityFeedPacket);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(PetUtilityFeed), petUtilityFeedPacket);
 
         // Evergrove: one pet request every PetHelper.RequestIntervalMs, as feeding runs two queries, and one that comes
         // sooner waits its turn. The client keeps its pet buttons locked until the feed starts or is refused, so a feed
@@ -49,7 +51,7 @@ public static class PetUtilityFeedPacketHandler
         return true;
     }
 
-    private static void Feed(GatewayConnection connection, PetUtilityFeedPacket petUtilityFeedPacket)
+    private static void Feed(GatewayConnection connection, PetUtilityFeed petUtilityFeedPacket)
     {
         var player = connection.Player;
 

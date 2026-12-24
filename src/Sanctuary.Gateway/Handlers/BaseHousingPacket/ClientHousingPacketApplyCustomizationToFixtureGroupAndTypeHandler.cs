@@ -3,6 +3,8 @@ using System;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Game.Zones;
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
@@ -22,21 +24,21 @@ public static class ClientHousingPacketApplyCustomizationToFixtureGroupAndTypeHa
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!ClientHousingPacketApplyCustomizationToFixtureGroupAndType.TryDeserialize(data, out var packet))
+        if (!HousingApplyCustomizationToFixtureGroupAndType.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(ClientHousingPacketApplyCustomizationToFixtureGroupAndType));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(HousingApplyCustomizationToFixtureGroupAndType));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(ClientHousingPacketApplyCustomizationToFixtureGroupAndType), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(HousingApplyCustomizationToFixtureGroupAndType), packet);
 
         if (connection.Player.Zone is HousingZone zone)
         {
             zone.Runtime.ApplyCustomization(
                 connection.Player,
                 packet.ItemDefinitionId,
-                packet.FixtureGroup,
-                packet.FixtureType);
+                packet.FixtureGroupName,
+                packet.CustomizationType);
         }
 
         return true;

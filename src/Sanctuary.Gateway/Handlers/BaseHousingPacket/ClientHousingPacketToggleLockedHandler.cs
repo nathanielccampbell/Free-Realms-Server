@@ -3,6 +3,8 @@ using System;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Game.Helpers;
 using Sanctuary.Game.Housing;
 using Sanctuary.Game.Zones;
@@ -26,13 +28,13 @@ public static class ClientHousingPacketToggleLockedHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!ClientHousingPacketToggleLocked.TryDeserialize(data, out var packet))
+        if (!HousingToggleLocked.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(ClientHousingPacketToggleLocked));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(HousingToggleLocked));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(ClientHousingPacketToggleLocked), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(HousingToggleLocked), packet);
 
         if (connection.Player.Zone is not HousingZone zone)
             return true;

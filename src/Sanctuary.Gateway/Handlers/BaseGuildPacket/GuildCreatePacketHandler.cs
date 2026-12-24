@@ -5,6 +5,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.Helpers;
 using Sanctuary.Database;
 using Sanctuary.Database.Entities;
@@ -34,13 +36,13 @@ public static class GuildCreatePacketHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!GuildCreatePacket.TryDeserialize(data, out var packet))
+        if (!GuildCreate.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(GuildCreatePacket));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(GuildCreate));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(GuildCreatePacket), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(GuildCreate), packet);
 
         // The client hides "create" unless told it may; a modified one can still ask, so the rule is checked here too.
         if (!connection.Player.CanCreateGuild)
@@ -49,13 +51,13 @@ public static class GuildCreatePacketHandler
             return true;
         }
 
-        var guildName = GuildHelper.NormalizeName(packet.TemporaryName ?? packet.Name);
+        var guildName = GuildHelper.NormalizeName(packet.TemporaryGuildName ?? packet.GuildName);
 
         _logger.LogTrace(
             "Guild create name fields. Name: \"{name}\", TemporaryName: \"{temporaryName}\", Locale: \"{locale}\", Normalized: \"{normalized}\"",
-            packet.Name,
-            packet.TemporaryName,
-            packet.Locale,
+            packet.GuildName,
+            packet.TemporaryGuildName,
+            packet.Language,
             guildName);
 
         if (!GuildHelper.IsValidName(guildName) || GuildHelper.IsRefused(guildName, _resourceManager.NameFilter))

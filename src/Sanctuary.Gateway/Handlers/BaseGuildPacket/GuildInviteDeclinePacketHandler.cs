@@ -3,6 +3,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Game;
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
@@ -25,18 +27,18 @@ public static class GuildInviteDeclinePacketHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!GuildInviteDeclinePacket.TryDeserialize(data, out var packet))
+        if (!GuildInviteDecline.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(GuildInviteDeclinePacket));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(GuildInviteDecline));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(GuildInviteDeclinePacket), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(GuildInviteDecline), packet);
 
-        if (!connection.Player.IncomingGuildInvites.TryRemove(packet.PlayerGuid))
+        if (!connection.Player.IncomingGuildInvites.TryRemove(packet.InviterEntityId))
             return true;
 
-        if (!_zoneManager.TryGetPlayer(packet.PlayerGuid, out var player))
+        if (!_zoneManager.TryGetPlayer(packet.InviterEntityId, out var player))
             return true;
 
         player.SendTunneled(new GuildInviteDeclineNotificationPacket

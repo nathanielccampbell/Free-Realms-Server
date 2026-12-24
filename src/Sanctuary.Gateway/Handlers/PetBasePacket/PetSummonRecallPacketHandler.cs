@@ -3,6 +3,8 @@ using System;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
 
@@ -21,13 +23,13 @@ public static class PetSummonRecallPacketHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!PetSummonRecallPacket.TryDeserialize(data, out var petSummonRecallPacket))
+        if (!PetSummonRecall.TryRead(data, out var petSummonRecallPacket))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(PetSummonRecallPacket));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(PetSummonRecall));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(PetSummonRecallPacket), petSummonRecallPacket);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(PetSummonRecall), petSummonRecallPacket);
 
         // Evergrove: the zone carries out the latest request on its tick, at most one summon a second
         // (PetSummonRequests), instead of queueing a rebuild of the pet for every packet.

@@ -5,6 +5,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.Helpers;
 using Sanctuary.Database;
 using Sanctuary.Database.Entities;
@@ -33,13 +35,13 @@ public static class GuildInvitePacketHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!GuildInvitePacket.TryDeserialize(data, out var packet))
+        if (!GuildInvite.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(GuildInvitePacket));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(GuildInvite));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(GuildInvitePacket), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(GuildInvite), packet);
 
         if (connection.Player.GuildData is null)
             return true;
@@ -140,12 +142,12 @@ public static class GuildInvitePacketHandler
         return true;
     }
 
-    private static DbCharacter? FindInvitee(DatabaseContext dbContext, GuildInvitePacket packet, ulong currentGuildGuid)
+    private static DbCharacter? FindInvitee(DatabaseContext dbContext, GuildInvite packet, ulong currentGuildGuid)
     {
-        var candidateGuid = packet.PlayerGuid;
+        var candidateGuid = packet.TargetEntityId;
 
-        if (candidateGuid == currentGuildGuid && packet.GuildGuid > 0)
-            candidateGuid = packet.GuildGuid;
+        if (candidateGuid == currentGuildGuid && packet.GuildId > 0)
+            candidateGuid = packet.GuildId;
 
         if (candidateGuid > 0)
         {
@@ -166,7 +168,7 @@ public static class GuildInvitePacketHandler
             }
         }
 
-        var playerName = NormalizeName(packet.PlayerName);
+        var playerName = NormalizeName(packet.TargetEntityName);
 
         if (string.IsNullOrWhiteSpace(playerName))
             return null;

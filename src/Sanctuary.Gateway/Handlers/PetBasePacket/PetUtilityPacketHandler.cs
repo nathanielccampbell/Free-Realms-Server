@@ -4,6 +4,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.Helpers;
 using Sanctuary.Database;
 using Sanctuary.Game;
@@ -31,13 +33,13 @@ public static class PetUtilityPacketHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!PetUtilityPacket.TryDeserialize(data, out var petUtilityPacket))
+        if (!PetUtility.TryRead(data, out var petUtilityPacket))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(PetUtilityPacket));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(PetUtility));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(PetUtilityPacket), petUtilityPacket);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(PetUtility), petUtilityPacket);
 
         // Evergrove: one pet request every PetHelper.RequestIntervalMs, as this one queries and saves, and one that comes
         // sooner waits its turn.
@@ -47,9 +49,9 @@ public static class PetUtilityPacketHandler
         return true;
     }
 
-    private static void SetUtility(GatewayConnection connection, PetUtilityPacket petUtilityPacket)
+    private static void SetUtility(GatewayConnection connection, PetUtility petUtilityPacket)
     {
-        if (petUtilityPacket.Slot < PetHelper.PetFirstUtilitySlot || petUtilityPacket.Slot > PetHelper.PetLastUtilitySlot)
+        if (petUtilityPacket.EquipmentSlotId < PetHelper.PetFirstUtilitySlot || petUtilityPacket.EquipmentSlotId > PetHelper.PetLastUtilitySlot)
             return;
 
         var petClientInfo = connection.Player.GetPetClientInfo(petUtilityPacket.PetId);
@@ -62,19 +64,19 @@ public static class PetUtilityPacketHandler
 
         if (!PetHelper.TryGetDbPet(dbContext, characterId, petUtilityPacket.PetId, out var dbPet)
             || (!petUtilityPacket.Unequip && !PetHelper.TryGetUtilityItem(dbContext, _resourceManager, characterId, petClientInfo,
-                petUtilityPacket.ItemGuid, petUtilityPacket.Slot, out _, out _)))
+                petUtilityPacket.ItemId, petUtilityPacket.EquipmentSlotId, out _, out _)))
         {
             return;
         }
 
-        var itemGuid = petUtilityPacket.Unequip ? PetHelper.NoItemGuid : petUtilityPacket.ItemGuid;
-        PetHelper.SetUtility(dbPet, petClientInfo, petUtilityPacket.Slot, itemGuid);
+        var itemGuid = petUtilityPacket.Unequip ? PetHelper.NoItemGuid : petUtilityPacket.ItemId;
+        PetHelper.SetUtility(dbPet, petClientInfo, petUtilityPacket.EquipmentSlotId, itemGuid);
         dbContext.SaveChanges();
         connection.SendTunneled(new PetUtilityPacket
         {
             Unequip = petUtilityPacket.Unequip,
             PetId = petUtilityPacket.PetId,
-            Slot = petUtilityPacket.Slot,
+            Slot = petUtilityPacket.EquipmentSlotId,
             ItemGuid = itemGuid
         });
     }
