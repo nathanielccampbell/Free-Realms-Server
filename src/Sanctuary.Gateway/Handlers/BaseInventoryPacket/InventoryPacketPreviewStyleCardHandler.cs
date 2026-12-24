@@ -3,6 +3,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Game;
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common;
@@ -26,17 +28,17 @@ public static class InventoryPacketPreviewStyleCardHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!InventoryPacketPreviewStyleCard.TryDeserialize(data, out var packet))
+        if (!InventoryPreviewStyleCard.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(InventoryPacketPreviewStyleCard));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(InventoryPreviewStyleCard));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(InventoryPacketPreviewStyleCard), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(InventoryPreviewStyleCard), packet);
 
-        if (!_resourceManager.ClientItemDefinitions.TryGetValue(packet.Id, out var clientItemDefinition))
+        if (!_resourceManager.ClientItemDefinitions.TryGetValue(packet.ItemDefinitionId, out var clientItemDefinition))
         {
-            _logger.LogWarning("Unknown item definition. {id}", packet.Id);
+            _logger.LogWarning("Unknown item definition. {id}", packet.ItemDefinitionId);
             return true;
         }
 
@@ -70,7 +72,7 @@ public static class InventoryPacketPreviewStyleCardHandler
             Id = clientItemDefinition.Param1,
             Param = clientItemDefinition.Param2,
             StringParam = stringParam,
-            ItemId = packet.Id
+            ItemId = packet.ItemDefinitionId
         });
 
         connection.SendTunneled(playerUpdatePacketCustomizationChange);

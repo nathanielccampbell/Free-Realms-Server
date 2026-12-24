@@ -36,6 +36,13 @@ jobs:
     steps:
     - uses: actions/checkout@v6
 
+    # Packets.cs is generated (src/Evergrove.Packets/README.md): a change to the table or the generator without the
+    # new output, or an edit by hand, stops here.
+    - name: Generated packets match their table
+      run: |
+        python3 ../tools/packetgen/packetgen.py Evergrove.Packets/packets.txt Evergrove.Packets/Packets.cs
+        git diff --exit-code Evergrove.Packets/Packets.cs
+
     - name: Verify MariaDB connection
       run: nc -zv 127.0.0.1 3306
 

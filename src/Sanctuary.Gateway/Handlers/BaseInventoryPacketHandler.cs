@@ -3,6 +3,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.IO;
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
@@ -31,13 +33,13 @@ public static class BaseInventoryPacketHandler
 
         return opCode switch
         {
-            InventoryPacketEquippedRemove.OpCode => InventoryPacketEquippedRemoveHandler.HandlePacket(connection, reader.Span),
-            InventoryPacketEquipByGuid.OpCode => InventoryPacketEquipByGuidHandler.HandlePacket(connection, reader.Span),
-            InventoryPacketItemActionBarAssign.OpCode => InventoryPacketItemActionBarAssignHandler.HandlePacket(connection, reader.Span),
-            InventoryPacketEquipByItemRecord.OpCode => InventoryPacketEquipByItemRecordHandler.HandlePacket(connection, reader.Span),
-            InventoryPacketUseStyleCard.OpCode => InventoryPacketUseStyleCardHandler.HandlePacket(connection, reader.Span),
-            InventoryPacketPreviewStyleCard.OpCode => InventoryPacketPreviewStyleCardHandler.HandlePacket(connection, reader.Span),
-            InventoryPacketUseStyleCardByItemRecord.OpCode => InventoryPacketUseStyleCardByItemRecordHandler.HandlePacket(connection, reader.Span),
+            InventoryEquippedRemove.PacketNumber => InventoryPacketEquippedRemoveHandler.HandlePacket(connection, reader.Span),
+            InventoryEquipByGuid.PacketNumber => InventoryPacketEquipByGuidHandler.HandlePacket(connection, reader.Span),
+            InventoryItemActionBarAssign.PacketNumber => InventoryPacketItemActionBarAssignHandler.HandlePacket(connection, reader.Span),
+            InventoryEquipByItemRecord.PacketNumber => InventoryPacketEquipByItemRecordHandler.HandlePacket(connection, reader.Span),
+            InventoryUseStyleCard.PacketNumber => InventoryPacketUseStyleCardHandler.HandlePacket(connection, reader.Span),
+            InventoryPreviewStyleCard.PacketNumber => InventoryPacketPreviewStyleCardHandler.HandlePacket(connection, reader.Span),
+            InventoryUseStyleCardByItemRecord.PacketNumber => InventoryPacketUseStyleCardByItemRecordHandler.HandlePacket(connection, reader.Span),
             _ => false
         };
     }

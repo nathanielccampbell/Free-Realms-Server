@@ -5,6 +5,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.Helpers;
 using Sanctuary.Database;
 using Sanctuary.Game;
@@ -32,19 +34,19 @@ public static class InventoryPacketUseStyleCardHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!InventoryPacketUseStyleCard.TryDeserialize(data, out var packet))
+        if (!InventoryUseStyleCard.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(InventoryPacketUseStyleCard));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(InventoryUseStyleCard));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(InventoryPacketUseStyleCard), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(InventoryUseStyleCard), packet);
 
-        var clientItem = connection.Player.Items.SingleOrDefault(x => x.Id == packet.ItemGuid);
+        var clientItem = connection.Player.Items.SingleOrDefault(x => x.Id == packet.ItemId);
 
         if (clientItem is null)
         {
-            _logger.LogWarning("Unknown item guid. {guid}", packet.ItemGuid);
+            _logger.LogWarning("Unknown item guid. {guid}", packet.ItemId);
             return true;
         }
 

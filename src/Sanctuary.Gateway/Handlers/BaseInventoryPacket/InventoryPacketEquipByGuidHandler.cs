@@ -5,6 +5,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.Helpers;
 using Sanctuary.Database;
 using Sanctuary.Game;
@@ -33,13 +35,13 @@ public static class InventoryPacketEquipByGuidHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!InventoryPacketEquipByGuid.TryDeserialize(data, out var inventoryPacketEquipByGuid))
+        if (!InventoryEquipByGuid.TryRead(data, out var inventoryPacketEquipByGuid))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(InventoryPacketEquipByGuid));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(InventoryEquipByGuid));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(InventoryPacketEquipByGuid), inventoryPacketEquipByGuid);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(InventoryEquipByGuid), inventoryPacketEquipByGuid);
 
         // Each equip queues a database write. While too many are waiting, refuse the packet before anything changes,
         // so a client can't queue them faster than the database saves them.
@@ -51,39 +53,39 @@ public static class InventoryPacketEquipByGuidHandler
             return true;
         }
 
-        var clientItem = connection.Player.Items.SingleOrDefault(x => x.Id == inventoryPacketEquipByGuid.Guid);
+        var clientItem = connection.Player.Items.SingleOrDefault(x => x.Id == inventoryPacketEquipByGuid.ItemId);
 
         if (clientItem is null)
         {
-            _logger.LogWarning("User tried to equip unknown item. {guid}", inventoryPacketEquipByGuid.Guid);
+            _logger.LogWarning("User tried to equip unknown item. {guid}", inventoryPacketEquipByGuid.ItemId);
             return true;
         }
 
         if (!_resourceManager.ClientItemDefinitions.TryGetValue(clientItem.Definition, out var clientItemDefinition))
         {
-            _logger.LogWarning("User tried to equip unknown item definition. {guid} {definition}", inventoryPacketEquipByGuid.Guid, clientItem.Definition);
+            _logger.LogWarning("User tried to equip unknown item definition. {guid} {definition}", inventoryPacketEquipByGuid.ItemId, clientItem.Definition);
             return true;
         }
 
         if (clientItemDefinition.Type != 1)
         {
             _logger.LogWarning("User tried to equip non-equipment item. {guid} {definition} {type}",
-                inventoryPacketEquipByGuid.Guid, clientItem.Definition, clientItemDefinition.Type);
+                inventoryPacketEquipByGuid.ItemId, clientItem.Definition, clientItemDefinition.Type);
             return true;
         }
 
         if (!_resourceManager.ItemClasses.TryGetValue(clientItemDefinition.Class, out var itemClass))
         {
             _logger.LogWarning("User tried to equip item with unknown class. {guid} {definition} {class}",
-                inventoryPacketEquipByGuid.Guid, clientItem.Definition, clientItemDefinition.Class);
+                inventoryPacketEquipByGuid.ItemId, clientItem.Definition, clientItemDefinition.Class);
             return true;
         }
 
-        var profile = connection.Player.Profiles.SingleOrDefault(x => x.Id == inventoryPacketEquipByGuid.ProfileId);
+        var profile = connection.Player.Profiles.SingleOrDefault(x => x.Id == inventoryPacketEquipByGuid.JobId);
 
         if (profile is null)
         {
-            _logger.LogWarning("Invalid player profile. {guid} {profile}", inventoryPacketEquipByGuid.Guid, inventoryPacketEquipByGuid.ProfileId);
+            _logger.LogWarning("Invalid player profile. {guid} {profile}", inventoryPacketEquipByGuid.ItemId, inventoryPacketEquipByGuid.JobId);
             return true;
         }
 
@@ -107,7 +109,7 @@ public static class InventoryPacketEquipByGuidHandler
         }
 
         var characterId = GuidHelper.GetPlayerId(connection.Player.Guid);
-        var profileId = inventoryPacketEquipByGuid.ProfileId;
+        var profileId = inventoryPacketEquipByGuid.JobId;
         var itemId = clientItem.Id;
 
         connection.QueueWork(() =>
@@ -152,16 +154,16 @@ public static class InventoryPacketEquipByGuidHandler
 
         var clientUpdatePacketEquipItem = new ClientUpdatePacketEquipItem();
 
-        clientUpdatePacketEquipItem.Guid = inventoryPacketEquipByGuid.Guid;
+        clientUpdatePacketEquipItem.Guid = inventoryPacketEquipByGuid.ItemId;
 
         clientUpdatePacketEquipItem.Attachment.ModelName = clientItemDefinition.ModelName;
         clientUpdatePacketEquipItem.Attachment.TextureAlias = clientItemDefinition.TextureAlias;
         clientUpdatePacketEquipItem.Attachment.TintAlias = clientItemDefinition.TintAlias;
         clientUpdatePacketEquipItem.Attachment.TintId = clientItem.Tint == 0 ? clientItemDefinition.Icon.TintId : clientItem.Tint;
         clientUpdatePacketEquipItem.Attachment.CompositeEffectId = clientItemDefinition.CompositeEffectId;
-        clientUpdatePacketEquipItem.Attachment.Slot = inventoryPacketEquipByGuid.Slot;
+        clientUpdatePacketEquipItem.Attachment.Slot = inventoryPacketEquipByGuid.EquipmentSlotId;
 
-        clientUpdatePacketEquipItem.ProfileId = inventoryPacketEquipByGuid.ProfileId;
+        clientUpdatePacketEquipItem.ProfileId = inventoryPacketEquipByGuid.JobId;
 
         clientUpdatePacketEquipItem.Equip = true;
 
@@ -180,12 +182,12 @@ public static class InventoryPacketEquipByGuidHandler
         playerUpdatePacketEquipItemChange.ItemClassId = clientItemDefinition.Class;
         playerUpdatePacketEquipItemChange.WieldType = connection.Player.GetWieldType();
 
-        if (inventoryPacketEquipByGuid.ProfileId == connection.Player.ActiveProfileId)
+        if (inventoryPacketEquipByGuid.JobId == connection.Player.ActiveProfileId)
             connection.Player.SendTunneledToVisible(playerUpdatePacketEquipItemChange);
 
         connection.Player.SendToolbar();
 
-        connection.Player.RefreshWeaponFlair(inventoryPacketEquipByGuid.ProfileId, inventoryPacketEquipByGuid.Slot);
+        connection.Player.RefreshWeaponFlair(inventoryPacketEquipByGuid.JobId, inventoryPacketEquipByGuid.EquipmentSlotId);
 
         return true;
     }

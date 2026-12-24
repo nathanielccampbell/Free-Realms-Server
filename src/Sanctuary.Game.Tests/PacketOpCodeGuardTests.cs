@@ -86,9 +86,6 @@ public sealed class PacketOpCodeGuardTests
         [nameof(BaseInspectPacket)] = Family(new BaseInspectPacket(StopInspectPacket.OpCode).TryRead,
             w => { w.Write(BaseInspectPacket.OpCode); w.Write(StopInspectPacket.OpCode); }),
 
-        [nameof(BaseInventoryPacket)] = Family(new BaseInventoryPacket(InventoryPacketEquipByGuid.OpCode).TryRead,
-            w => { w.Write(BaseInventoryPacket.OpCode); w.Write(InventoryPacketEquipByGuid.OpCode); }),
-
         [nameof(BaseLobbyGameDefinitionPacket)] = Family(new BaseLobbyGameDefinitionPacket(LobbyGameDefinitionPacketDefinitionsRequest.OpCode).TryRead,
             w => { w.Write(BaseLobbyGameDefinitionPacket.OpCode); w.Write(LobbyGameDefinitionPacketDefinitionsRequest.OpCode); }),
 
@@ -235,9 +232,10 @@ public sealed class PacketOpCodeGuardTests
     [TestMethod]
     public void EveryChangedGuardHasARow()
     {
-        // 17 families with a sub-opcode and 24 packets with only an opcode: 41 files, 58 guard lines.
-        Assert.AreEqual(17, FamilyCases.Count());
-        Assert.AreEqual(41, Cases.Count);
+        // 16 families with a sub-opcode and 24 packets with only an opcode. The inventory family is in Evergrove.Packets
+        // now, and InventoryPacketsTests checks its numbers.
+        Assert.AreEqual(16, FamilyCases.Count());
+        Assert.AreEqual(40, Cases.Count);
     }
 
     [TestMethod]

@@ -6,6 +6,7 @@
     <Project Path="Sanctuary.Database/Sanctuary.Database.csproj" />
   </Folder>
   <Folder Name="/Network/">
+    <Project Path="Evergrove.Packets/Evergrove.Packets.csproj" />
     <Project Path="Sanctuary.Packet.Common/Sanctuary.Packet.Common.csproj" />
     <Project Path="Sanctuary.Packet/Sanctuary.Packet.csproj" />
     <Project Path="Sanctuary.UdpLibrary.Tests/Sanctuary.UdpLibrary.Tests.csproj" />

@@ -117,6 +117,10 @@ game client with playtesters, and merges it. Claude, Anthropic's AI, writes most
 under that direction, from reverse-engineering the 2009 client to the server fixes. Every commit Claude made says
 so in a `Co-Authored-By: Claude` line, and pull requests say what was checked in the game and what wasn't.
 
+We're replacing the code that came from other projects with our own, piece by piece. A second AI model, Qwen, writes
+those pieces from descriptions, without seeing the code they replace. How that works, and what is done so far:
+[src/Evergrove.Packets](src/Evergrove.Packets/README.md).
+
 ## License
 
 [GNU Affero General Public License v3.0](LICENSE). If you run a modified copy as a public server, the AGPL requires

@@ -3,6 +3,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.IO;
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common;
@@ -57,7 +59,7 @@ public static class PacketTunneledClientPacketHandler
             BasePlayerUpdatePacket.OpCode => BasePlayerUpdatePacketHandler.HandlePacket(connection, reader),
             BaseMiniGamePacket.OpCode => BaseMiniGamePacketHandler.HandlePacket(connection, reader),
             BaseAbilityPacket.OpCode => BaseAbilityPacketHandler.HandlePacket(connection, reader),
-            BaseInventoryPacket.OpCode => BaseInventoryPacketHandler.HandlePacket(connection, reader),
+            InventoryEquippedRemove.FamilyNumber => BaseInventoryPacketHandler.HandlePacket(connection, reader),
             BaseTradePacket.OpCode => BaseTradePacketHandler.HandlePacket(connection, packetTunneledClientPacket.Payload),
             PacketGameTimeSync.OpCode => PacketGameTimeSyncHandler.HandlePacket(connection, packetTunneledClientPacket.Payload),
             PacketBaseInGamePurchase.OpCode => PacketBaseInGamePurchaseHandler.HandlePacket(connection, reader),
