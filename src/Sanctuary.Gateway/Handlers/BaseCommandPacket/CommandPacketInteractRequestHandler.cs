@@ -7,6 +7,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.Helpers;
 using Sanctuary.Core.IO;
 using Sanctuary.Database;
@@ -50,15 +52,15 @@ public static class CommandPacketInteractRequestHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!CommandPacketInteractRequest.TryDeserialize(data, out var packet))
+        if (!CommandInteractRequest.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(CommandPacketInteractRequest));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(CommandInteractRequest));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(CommandPacketInteractRequest), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(CommandInteractRequest), packet);
 
-        if (!connection.Player.Zone.TryGetEntity(packet.Guid, out var entity))
+        if (!connection.Player.Zone.TryGetEntity(packet.EntityId, out var entity))
             return true;
 
         if (entity is CollectionNode collectionNode)

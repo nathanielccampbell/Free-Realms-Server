@@ -5,6 +5,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.Helpers;
 using Sanctuary.Database;
 using Sanctuary.Database.Entities;
@@ -34,17 +36,19 @@ public static class CommandPacketIgnoreRequestHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!CommandPacketIgnoreRequest.TryDeserialize(data, out var packet))
+        if (!CommandIgnoreRequest.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(CommandPacketIgnoreRequest));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(CommandIgnoreRequest));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(CommandPacketIgnoreRequest), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(CommandIgnoreRequest), packet);
+
+        var name = new NameData { FirstName = packet.CharacterName.FirstName, LastName = packet.CharacterName.LastName };
 
         using var dbContext = _dbContextFactory.CreateDbContext();
 
-        var dbCharacterToIgnore = dbContext.Characters.FirstOrDefault(x => x.FullName == packet.Name.FullName);
+        var dbCharacterToIgnore = dbContext.Characters.FirstOrDefault(x => x.FullName == name.FullName);
 
         if (dbCharacterToIgnore is null)
         {

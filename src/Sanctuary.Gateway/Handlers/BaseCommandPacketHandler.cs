@@ -3,6 +3,8 @@ using System;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.IO;
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
@@ -31,23 +33,23 @@ public static class BaseCommandPacketHandler
 
         return opCode switch
         {
-            FreeInteractionNpc.OpCode => FreeInteractionNpcHandler.HandlePacket(connection, reader.Span),
-            CommandPacketInteractRequest.OpCode => CommandPacketInteractRequestHandler.HandlePacket(connection, reader.Span),
-            PacketDialogResponse.OpCode => PacketDialogResponseHandler.HandlePacket(connection, reader.Span),
-            CommandPacketInteractionStartWheel.OpCode => CommandPacketInteractionStartWheelHandler.HandlePacket(connection, reader.Span),
-            CommandPacketEndDialog.OpCode => CommandPacketEndDialogHandler.HandlePacket(connection, reader.Span),
-            CommandPacketInteractionSelect.OpCode => CommandPacketInteractionSelectHandler.HandlePacket(connection, reader.Span),
-            CommandPacketSetProfile.OpCode => CommandPacketSetProfileHandler.HandlePacket(connection, reader.Span),
-            CommandPacketAddFriendRequest.OpCode => CommandPacketAddFriendRequestHandler.HandlePacket(connection, reader.Span),
-            CommandPacketRemoveFriendRequest.OpCode => CommandPacketRemoveFriendRequestHandler.HandlePacket(connection, reader.Span),
-            CommandPacketConfirmFriendResponse.OpCode => CommandPacketConfirmFriendResponseHandler.HandlePacket(connection, reader.Span),
+            CommandFreeInteractionNpc.PacketNumber => FreeInteractionNpcHandler.HandlePacket(connection, reader.Span),
+            CommandInteractRequest.PacketNumber => CommandPacketInteractRequestHandler.HandlePacket(connection, reader.Span),
+            CommandDialogResponse.PacketNumber => PacketDialogResponseHandler.HandlePacket(connection, reader.Span),
+            CommandInteractionStartWheel.PacketNumber => CommandPacketInteractionStartWheelHandler.HandlePacket(connection, reader.Span),
+            CommandEndDialog.PacketNumber => CommandPacketEndDialogHandler.HandlePacket(connection, reader.Span),
+            CommandInteractionSelect.PacketNumber => CommandPacketInteractionSelectHandler.HandlePacket(connection, reader.Span),
+            CommandSetProfile.PacketNumber => CommandPacketSetProfileHandler.HandlePacket(connection, reader.Span),
+            CommandAddFriendRequest.PacketNumber => CommandPacketAddFriendRequestHandler.HandlePacket(connection, reader.Span),
+            CommandRemoveFriendRequest.PacketNumber => CommandPacketRemoveFriendRequestHandler.HandlePacket(connection, reader.Span),
+            CommandConfirmFriendResponse.PacketNumber => CommandPacketConfirmFriendResponseHandler.HandlePacket(connection, reader.Span),
             CommandPacketSetChatBubbleColor.OpCode => CommandPacketSetChatBubbleColorHandler.HandlePacket(connection, reader.Span),
-            CommandPacketSelectPlayer.OpCode => CommandPacketSelectPlayerHandler.HandlePacket(connection, reader.Span),
-            CommandPacketFriendsPositionRequest.OpCode => CommandPacketFriendsPositionRequestHandler.HandlePacket(connection),
-            CommandPacketIgnoreRequest.OpCode => CommandPacketIgnoreRequestHandler.HandlePacket(connection, reader.Span),
-            CommandPacketChatChannelOn.OpCode => CommandPacketChatChannelOnHandler.HandlePacket(connection, reader.Span),
-            CommandPacketChatChannelOff.OpCode => CommandPacketChatChannelOffHandler.HandlePacket(connection, reader.Span),
-            CommandPacketQuestAbandon.OpCode => CommandPacketQuestAbandonHandler.HandlePacket(connection, reader.Span),
+            CommandSelectPlayer.PacketNumber => CommandPacketSelectPlayerHandler.HandlePacket(connection, reader.Span),
+            CommandFriendsPositionRequest.PacketNumber => CommandPacketFriendsPositionRequestHandler.HandlePacket(connection),
+            CommandIgnoreRequest.PacketNumber => CommandPacketIgnoreRequestHandler.HandlePacket(connection, reader.Span),
+            CommandChatChannelOn.PacketNumber => CommandPacketChatChannelOnHandler.HandlePacket(connection, reader.Span),
+            CommandChatChannelOff.PacketNumber => CommandPacketChatChannelOffHandler.HandlePacket(connection, reader.Span),
+            CommandQuestAbandon.PacketNumber => CommandPacketQuestAbandonHandler.HandlePacket(connection, reader.Span),
             _ => false
         };
     }

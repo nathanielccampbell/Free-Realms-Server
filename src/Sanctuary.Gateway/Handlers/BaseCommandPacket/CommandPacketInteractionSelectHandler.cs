@@ -3,6 +3,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Game;
 using Sanctuary.Game.Helpers;
 using Sanctuary.Packet;
@@ -28,21 +30,21 @@ public static class CommandPacketInteractionSelectHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!CommandPacketInteractionSelect.TryDeserialize(data, out var packet))
+        if (!CommandInteractionSelect.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(CommandPacketInteractionSelect));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(CommandInteractionSelect));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(CommandPacketInteractionSelect), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(CommandInteractionSelect), packet);
 
         if (connection.Player.OpenInteractionMenu is { } menu
-            && menu.Guid == packet.Guid
-            && menu.Options.TryGetValue(packet.Id, out var action))
+            && menu.Guid == packet.EntityId
+            && menu.Options.TryGetValue(packet.InteractionId, out var action))
         {
             connection.Player.OpenInteractionMenu = null;
 
-            if (!connection.Player.VisibleNpcs.TryGetValue(packet.Guid, out var menuNpc))
+            if (!connection.Player.VisibleNpcs.TryGetValue(packet.EntityId, out var menuNpc))
                 return true;
 
             if (!InteractionMenuHelper.CanInteract(menuNpc, connection.Player))
@@ -51,24 +53,24 @@ public static class CommandPacketInteractionSelectHandler
             action(connection.Player);
             return true;
         }
-        if (!_interactionManager.TryGet(packet.Id, out var interaction))
+        if (!_interactionManager.TryGet(packet.InteractionId, out var interaction))
         {
-            _logger.LogError("Invalid interaction. {interaction}", packet.Id);
+            _logger.LogError("Invalid interaction. {interaction}", packet.InteractionId);
 
             return true;
         }
 
-        if (connection.Player.VisiblePlayers.TryGetValue(packet.Guid, out var player))
+        if (connection.Player.VisiblePlayers.TryGetValue(packet.EntityId, out var player))
         {
             interaction.OnInteract(connection.Player, player);
         }
-        else if (connection.Player.VisibleNpcs.TryGetValue(packet.Guid, out var npc))
+        else if (connection.Player.VisibleNpcs.TryGetValue(packet.EntityId, out var npc))
         {
             interaction.OnInteract(connection.Player, npc);
         }
         else
         {
-            _logger.LogWarning("Received interaction for unknown entity. {entity}", packet.Guid);
+            _logger.LogWarning("Received interaction for unknown entity. {entity}", packet.EntityId);
 
             return true;
         }

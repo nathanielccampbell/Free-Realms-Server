@@ -3,6 +3,8 @@ using System;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
 
@@ -21,9 +23,9 @@ public static class CommandPacketInteractionStartWheelHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!CommandPacketInteractionStartWheel.TryDeserialize(data, out _))
+        if (!CommandInteractionStartWheel.TryRead(data, out _))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(CommandPacketInteractionStartWheel));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(CommandInteractionStartWheel));
             return false;
         }
 

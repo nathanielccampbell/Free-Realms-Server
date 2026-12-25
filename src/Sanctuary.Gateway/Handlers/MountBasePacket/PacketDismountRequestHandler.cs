@@ -3,6 +3,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
 
@@ -21,7 +23,7 @@ public static class PacketDismountRequestHandler
 
     public static bool HandlePacket(GatewayConnection connection)
     {
-        _logger.LogTrace("Received {name} packet.", nameof(PacketDismountRequest));
+        _logger.LogTrace("Received {name} packet.", nameof(MountDismountRequest));
 
         connection.Player.Dismount();
         return true;

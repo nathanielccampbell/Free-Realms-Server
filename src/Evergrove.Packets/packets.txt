@@ -23,3 +23,60 @@ in PreviewStyleCard 11
   ItemDefinitionId i32
 in UseStyleCardByItemRecord 12
   ItemDefinitionId i32
+
+record CharacterName
+  FirstNamePartId i32
+  LastNameFrontPartId i32
+  LastNameBackPartId i32
+  FirstName text
+  LastName text
+
+family Command i16 26 i16
+in EndDialog 4
+in DialogResponse 6
+  ButtonIndex i32  # index of the chosen dialog button (0-4), -1 = none
+in InteractRequest 8
+  EntityId u64
+  Unknown1 u8  # 1-byte value from the constructor; 0 in all recorded traffic, not provably 0/1
+in InteractionSelect 10
+  EntityId u64
+  InteractionId i32
+in InteractionStartWheel 11
+in SetProfile 13
+  JobId i32
+in AddFriendRequest 14
+  Name text
+in RemoveFriendRequest 15
+  CharacterName CharacterName
+in ConfirmFriendResponse 17
+  EntityId u64
+  Response i32 # the player's answer to the friend request; 0 = accept, 1 = decline, 2 = the request timed out
+  CharacterName CharacterName
+in SelectPlayer 19
+  OwnEntityId u64
+  TargetEntityId u64
+in FreeInteractionNpc 20
+in FriendsPositionRequest 21
+in QuestAbandon 23
+  QuestId i32
+in IgnoreRequest 30
+  CharacterName CharacterName
+  Ignore bool # true = start ignoring, false = stop ignoring
+in ChatChannelOn 32
+  ChannelName text
+in ChatChannelOff 33
+  ChannelName text
+in ClosedMinigameEndScreen 42
+
+family Mount i16 168 u8
+in Request 1
+  EntityId u64
+  SeatId i32
+  Unknown1 bool # 1 byte at 0x1c, 0 in the constructor and in every recorded packet; no code shows what it selects
+  Unknown2 bool # 1 byte at 0x1d, 0 in the constructor and in every recorded packet; no code shows what it selects
+in DismountRequest 3
+in Spawn 6
+  MountId i32
+in SpawnByItemDefinitionId 8
+  ItemDefinitionId i32
+  Unknown1 bool # 1 byte at 0x10, 0 in the constructor, 1 in the only sender; no code shows what it switches on

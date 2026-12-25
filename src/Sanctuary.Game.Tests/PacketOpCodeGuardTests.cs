@@ -71,8 +71,8 @@ public sealed class PacketOpCodeGuardTests
         [nameof(BaseCoinStorePacket)] = Family(new BaseCoinStorePacket(CoinStoreItemDefinitionsRequestPacket.OpCode).TryRead,
             w => { w.Write(BaseCoinStorePacket.OpCode); w.Write(CoinStoreItemDefinitionsRequestPacket.OpCode); }),
 
-        [nameof(BaseCommandPacket)] = Family(new BaseCommandPacket(CommandPacketInteractRequest.OpCode).TryRead,
-            w => { w.Write(BaseCommandPacket.OpCode); w.Write(CommandPacketInteractRequest.OpCode); }),
+        [nameof(BaseCommandPacket)] = Family(new BaseCommandPacket(CommandPacketSetChatBubbleColor.OpCode).TryRead,
+            w => { w.Write(BaseCommandPacket.OpCode); w.Write(CommandPacketSetChatBubbleColor.OpCode); }),
 
         [nameof(BaseFotomatPacket)] = Family(new BaseFotomatPacket(PacketPortraitDataRequest.OpCode).TryRead,
             w => { w.Write(BaseFotomatPacket.OpCode); w.Write(PacketPortraitDataRequest.OpCode); }),
@@ -101,9 +101,6 @@ public sealed class PacketOpCodeGuardTests
 
         [nameof(BaseQuickChatPacket)] = Family(new BaseQuickChatPacket(QuickChatSendTellPacket.OpCode).TryRead,
             w => { w.Write(BaseQuickChatPacket.OpCode); w.Write(QuickChatSendTellPacket.OpCode); }),
-
-        [nameof(MountBasePacket)] = Family(new MountBasePacket(PacketMountSpawn.OpCode).TryRead,
-            w => { w.Write(MountBasePacket.OpCode); w.Write(PacketMountSpawn.OpCode); }),
 
         [nameof(PacketBaseInGamePurchase)] = Family(new PacketBaseInGamePurchase(PacketInGamePurchasePreviewOrder.OpCode).TryRead,
             w => { w.Write(PacketBaseInGamePurchase.OpCode); w.Write(PacketInGamePurchasePreviewOrder.OpCode); }),
@@ -232,10 +229,10 @@ public sealed class PacketOpCodeGuardTests
     [TestMethod]
     public void EveryChangedGuardHasARow()
     {
-        // 16 families with a sub-opcode and 24 packets with only an opcode. The inventory family is in Evergrove.Packets
-        // now, and InventoryPacketsTests checks its numbers.
-        Assert.AreEqual(16, FamilyCases.Count());
-        Assert.AreEqual(40, Cases.Count);
+        // 15 families with a sub-opcode and 24 packets with only an opcode. What the client sends of the inventory and
+        // mount families is in Evergrove.Packets now, and ClientPacketsTests checks its numbers.
+        Assert.AreEqual(15, FamilyCases.Count());
+        Assert.AreEqual(39, Cases.Count);
     }
 
     [TestMethod]

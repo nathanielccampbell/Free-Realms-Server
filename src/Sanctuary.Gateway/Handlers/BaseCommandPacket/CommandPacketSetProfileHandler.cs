@@ -3,6 +3,8 @@ using System;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Game;
 using Sanctuary.Game.Helpers;
 using Sanctuary.Packet;
@@ -26,15 +28,15 @@ public static class CommandPacketSetProfileHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!CommandPacketSetProfile.TryDeserialize(data, out var commandPacketSetProfile))
+        if (!CommandSetProfile.TryRead(data, out var commandPacketSetProfile))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(CommandPacketSetProfile));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(CommandSetProfile));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(CommandPacketSetProfile), commandPacketSetProfile);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(CommandSetProfile), commandPacketSetProfile);
 
-        ProfileHelper.Activate(connection.Player, commandPacketSetProfile.Id, _zoneManager);
+        ProfileHelper.Activate(connection.Player, commandPacketSetProfile.JobId, _zoneManager);
 
         return true;
     }

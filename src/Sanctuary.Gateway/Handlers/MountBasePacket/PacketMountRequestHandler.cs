@@ -3,6 +3,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
 
@@ -21,17 +23,17 @@ public static class PacketMountRequestHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!PacketMountRequest.TryDeserialize(data, out var packetMountRequest))
+        if (!MountRequest.TryRead(data, out var packetMountRequest))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(PacketMountRequest));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(MountRequest));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(PacketMountRequest), packetMountRequest);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(MountRequest), packetMountRequest);
 
         var mount = connection.Player.Mount;
 
-        if (mount is null || mount.Guid != packetMountRequest.MountGuid || mount.RiderSeated)
+        if (mount is null || mount.Guid != packetMountRequest.EntityId || mount.RiderSeated)
             return true;
 
         PacketMountSpawnHandler.SendMountResponse(connection.Player, mount);

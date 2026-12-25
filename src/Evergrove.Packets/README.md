@@ -15,6 +15,10 @@ After a change to `packets.txt`, run this in the repository's root and commit bo
 python tools/packetgen/packetgen.py src/Evergrove.Packets/packets.txt src/Evergrove.Packets/Packets.cs
 ```
 
+## Done so far
+
+What the game client sends to the server: inventory (42), commands (26, all but the chat bubble colour) and mounts (168).
+
 ## How this code is written
 
 The code here must not come from other projects, so whoever writes it must not see theirs.
