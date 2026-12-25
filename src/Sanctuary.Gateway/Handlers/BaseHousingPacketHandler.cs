@@ -34,10 +34,10 @@ public static class BaseHousingPacketHandler
         return opCode switch
         {
             HousingPlaceFixtureRequest.PacketNumber => ClientHousingPacketPlaceFixtureRequestHandler.HandlePacket(connection, reader.Span),
-            ClientHousingPacketPlaceFixture.OpCode => ClientHousingPacketPlaceFixtureHandler.HandlePacket(connection, reader.Span),
+            HousingPlaceFixture.PacketNumber => ClientHousingPacketPlaceFixtureHandler.HandlePacket(connection, reader.Span),
             HousingPickupFixture.PacketNumber => ClientHousingPacketPickupFixtureHandler.HandlePacket(connection, reader.Span),
             ClientHousingPacketPickupAllFixturesHandler.OpCode => ClientHousingPacketPickupAllFixturesHandler.HandlePacket(connection, reader.Span),
-            ClientHousingPacketSaveFixture.OpCode => ClientHousingPacketSaveFixtureHandler.HandlePacket(connection, reader.Span),
+            HousingSaveFixture.PacketNumber => ClientHousingPacketSaveFixtureHandler.HandlePacket(connection, reader.Span),
             HousingSetEditMode.PacketNumber => ClientHousingPacketSetEditModeHandler.HandlePacket(connection, reader.Span),
             HousingLeaveHouse.PacketNumber => ClientHousingPacketLeaveHouseHandler.HandlePacket(connection, reader.Span),
             HousingToggleLocked.PacketNumber => ClientHousingPacketToggleLockedHandler.HandlePacket(connection, reader.Span),

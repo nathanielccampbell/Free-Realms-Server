@@ -1,7 +1,10 @@
 ﻿using System;
+using System.Linq;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+
+using Evergrove.Packets;
 
 using Sanctuary.Core.Helpers;
 using Sanctuary.Packet;
@@ -28,16 +31,16 @@ public static class PacketClientLuaMetricsHandler
     {
         // Telemetry only (Evergrove, task 27): the client expects no reply, and an event we can't read is not worth
         // more than a debug line, nor a dropped connection.
-        if (!PacketClientLuaMetrics.TryDeserialize(data, out var packet))
+        if (!ScriptCounters.TryRead(data, out var packet))
         {
-            _logger.LogDebug("Unreadable {packet}. ( {data} )", nameof(PacketClientLuaMetrics), PacketLog.Hex(data));
+            _logger.LogDebug("Unreadable {packet}. ( {data} )", nameof(ScriptCounters), PacketLog.Hex(data));
             return true;
         }
 
-        foreach (var metric in packet.Metrics)
-            _logger.LogTrace("{connection} sent client Lua metric {name} = {value}.", connection, metric.Name, metric.Value);
+        foreach (var counter in packet.Counters)
+            _logger.LogTrace("{connection} sent client Lua metric {name} = {value}.", connection, counter.CounterName, counter.CounterValue);
 
-        if (TakeMeThereRequestPacket.TryFrom(packet, out var takeMeThere))
+        if (TakeMeThereRequestPacket.TryFrom([.. packet.Counters.Select(counter => (counter.CounterName, counter.CounterValue))], out var takeMeThere))
             return TakeMeThereRequestPacketHandler.HandlePacket(connection, takeMeThere);
 
         return true;

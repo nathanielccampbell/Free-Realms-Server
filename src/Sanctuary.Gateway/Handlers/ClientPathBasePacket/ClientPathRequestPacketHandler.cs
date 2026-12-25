@@ -5,6 +5,8 @@ using System.Numerics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.Extensions;
 using Sanctuary.Game.Helpers;
 using Sanctuary.Packet;
@@ -28,15 +30,15 @@ public static class ClientPathRequestPacketHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!ClientPathRequestPacket.TryDeserialize(data, out var clientPathRequestPacket))
+        if (!ClientPathRequest.TryRead(data, out var clientPathRequestPacket))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(ClientPathRequestPacket));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(ClientPathRequest));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(ClientPathRequestPacket), clientPathRequestPacket);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(ClientPathRequest), clientPathRequestPacket);
 
-        if (clientPathRequestPacket.Guid != connection.Player.Guid)
+        if (clientPathRequestPacket.EntityId != connection.Player.Guid)
             return true;
 
         // Evergrove: a real client asks for paths between points in its zone. A point that isn't finite or lies far
@@ -44,8 +46,11 @@ public static class ClientPathRequestPacketHandler
         // (NavMeshPathfinder.TryFindPath now refuses any point off the navmesh), so the request counts as a fault, as a
         // position update with such a point does. A height past Positions.HeightLimit is held at the limit, as in a
         // position update: a player who has fallen through the world may still ask for a path, and gets the usual reply.
-        clientPathRequestPacket.FromPosition = Positions.ClampHeight(clientPathRequestPacket.FromPosition);
-        clientPathRequestPacket.ToPosition = Positions.ClampHeight(clientPathRequestPacket.ToPosition);
+        clientPathRequestPacket = clientPathRequestPacket with
+        {
+            FromPosition = Positions.ClampHeight(clientPathRequestPacket.FromPosition),
+            ToPosition = Positions.ClampHeight(clientPathRequestPacket.ToPosition)
+        };
 
         if (!Positions.IsInWorld(clientPathRequestPacket.FromPosition) || !Positions.IsInWorld(clientPathRequestPacket.ToPosition))
         {
@@ -55,8 +60,8 @@ public static class ClientPathRequestPacketHandler
 
         var clientPathReplyPacket = new ClientPathReplyPacket
         {
-            Type = clientPathRequestPacket.Type,
-            Id = clientPathRequestPacket.Id
+            Type = clientPathRequestPacket.RequestType,
+            Id = clientPathRequestPacket.RequestId
         };
 
         // Evergrove: one search every MinRequestIntervalMs. A request sooner (a click-to-move double click, or the

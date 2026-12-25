@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -29,8 +31,8 @@ public sealed class ClientPacketsTests
     /// <summary>How many bytes the numbers at the start of a packet take. The first is always two bytes.</summary>
     private static int NumbersSize(byte first) => first switch
     {
-        58 or 88 or 90 or 109 or 122 => 2,   // one number only
-        47 or 53 or 168 or 194 => 3,
+        58 or 88 or 90 or 105 or 109 or 115 or 122 => 2,   // one number only
+        47 or 53 or 98 or 168 or 194 => 3,
         49 or 152 => 6,
         _ => 4
     };
@@ -151,6 +153,23 @@ public sealed class ClientPacketsTests
         ("C0000300010000000500000000000000" + NameHex, new NameChangeChangeNameRequest(NameType: 1, TargetId: 5, Name), Of<NameChangeChangeNameRequest>()),
         ("C200040D000000536F6369616C48616E646C65720400000053686F7700000000", new UiLogEvent(InterfacePartName: "SocialHandler", FunctionName: "Show", Argument: ""), Of<UiLogEvent>()),
 
+        // Furniture (127). PlaceFixture: recorded.
+        ("7F000200A4100000FF1FDA43FFC7E2BDFFFFD5430000803F000000000000000000000000000000000000803F",
+            new HousingPlaceFixture(ItemDefinitionId: 4260, new Vector4(436.24997f, -0.110733025f, 427.99997f, 1), default, Scale: 1), Of<HousingPlaceFixture>()),
+        ("7F00050009000000000000000000803F00000040000040400000803F000000000000803F0000000000000000000000000200000004000000576F6F64040000005472696D05000000030000004F616B0000C03F",
+            new HousingSaveFixture(FixtureId: 9, new Vector4(1, 2, 3, 1), new Quaternion(0, 1, 0, 0), Unknown1: 0, new FixtureCustomization(2, "Wood", "Trim", 5, "Oak"), Scale: 1.5f), Of<HousingSaveFixture>()),
+
+        // A way to walk (98) and fishing (138).
+        ("620001050000000000000001000000000000000000803F00000040000040400000803F000080400000A0400000C0400000803F00000000",
+            new ClientPathRequest(EntityId: 5, RequestType: 1, RequestId: 0, new Vector4(1, 2, 3, 1), new Vector4(4, 5, 6, 1), Unknown1: 0), Of<ClientPathRequest>()),
+        ("8A00050005000000000000000000A04100000000000000000000803F00000000", new FishingCastAnimRequest(EntityId: 5, CastDistance: 20, new Vector4(0, 0, 1, 0)), Of<FishingCastAnimRequest>()),
+        ("8A00060005000000000000000080E043000082C20080B6430000803F01", new FishingCastRequest(EntityId: 5, new Vector4(449, -65, 365, 1), Unknown1: true), Of<FishingCastRequest>()),
+        ("8A000700050000000000000001", new FishingReelInRequest(EntityId: 5, Unknown1: 1), Of<FishingReelInRequest>()),
+
+        // Portrait checksum (115) and how well the client runs (105).
+        ("730078563412", new PortraitChecksum(Checksum: 0x12345678), Of<PortraitChecksum>()),
+        ("69000100000000000000020000000000000003000000000000000400000000000000050000000000000006000000000000000700000000000000080000000000000009000000000000000A000000000000000B000000000000000C000000000000000D0000000E000000000000000F000000000000001000000000000000110000000000000012000000000000001300000000000000", new ClientPerformance(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, GraphicsDetailLevel: 13, 14, 15, 16, 17, IdleTime: 18, IsIdle: 19), Of<ClientPerformance>()),
+
         // Packets with one number only. ZoneTeleportRequest, SetLocale and ClientLog: recorded.
         ("3A000500000000000000", new WorldTeleportRequest(TargetEntityId: 5), Of<WorldTeleportRequest>()),
         ("580005000000656E5F5553", new SetLocale(Language: "en_US"), Of<SetLocale>()),
@@ -190,5 +209,30 @@ public sealed class ClientPacketsTests
                 Assert.IsFalse(read(other, out _), $"{hex} with byte {i} changed");
             }
         }
+    }
+
+    /// <summary>The two packets that hold a list. The merchant's may be long; a longer one, or a false length, is refused.</summary>
+    [TestMethod]
+    public void ReadsLists()
+    {
+        Assert.IsTrue(CoinStoreItemDefinitionsRequest.TryRead(Convert.FromHexString("A5000200020000006400000065000000"), out var items));
+        CollectionAssert.AreEqual(new[] { 100, 101 }, items.ItemDefinitionIds.ToArray());
+
+        byte[] Items(int length, int entries) => [0xA5, 0, 2, 0, .. BitConverter.GetBytes(length), .. new byte[entries * 4]];
+
+        Assert.IsTrue(CoinStoreItemDefinitionsRequest.TryRead(Items(0, 0), out _));
+        Assert.IsTrue(CoinStoreItemDefinitionsRequest.TryRead(Items(10_000, 10_000), out _));
+        Assert.IsFalse(CoinStoreItemDefinitionsRequest.TryRead(Items(10_001, 10_001), out _));
+        Assert.IsFalse(CoinStoreItemDefinitionsRequest.TryRead(Items(2, 1), out _));
+        Assert.IsFalse(CoinStoreItemDefinitionsRequest.TryRead(Items(1, 2), out _));
+        Assert.IsFalse(CoinStoreItemDefinitionsRequest.TryRead(Items(-1, 0), out _));
+
+        var counters = Convert.FromHexString("8E00020000000100000001000000410200000003000000010000004204000000");
+
+        Assert.IsTrue(ScriptCounters.TryRead(counters, out var report));
+        CollectionAssert.AreEqual(new[] { new ScriptCounter(1, "A", 2), new ScriptCounter(3, "B", 4) }, report.Counters.ToArray());
+
+        for (var length = 0; length < counters.Length; length++)
+            Assert.IsFalse(ScriptCounters.TryRead(counters.AsSpan(0, length), out _), $"first {length} bytes");
     }
 }
