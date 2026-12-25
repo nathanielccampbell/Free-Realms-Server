@@ -3,6 +3,8 @@ using System.Numerics;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.IO;
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common;
@@ -34,73 +36,16 @@ public sealed class FishingPacketTests
         return copy;
     }
 
+    /// <summary>The server passes a cast on to the players nearby in the packet the client sent it in.</summary>
     [TestMethod]
-    public void CastAnimRequest_RoundTrips_AndKeepsToItsOwnOpCodes()
+    public void CastAnim_IsPassedOnAsTheClientSendsIt()
     {
         var wire = new FishingPacketCastAnimRequest { Guid = Guid, UnknownInt = 0x41A00000, Position = new Vector4(1, 2, 3, 4) }.Serialize();
 
         AssertHeader(wire, 5);
-        Assert.AreEqual(4 + 8 + 4 + 16, wire.Length);
 
-        Assert.IsTrue(FishingPacketCastAnimRequest.TryDeserialize(wire, out var packet));
-        Assert.AreEqual(Guid, packet.Guid);
-        Assert.AreEqual(0x41A00000, packet.UnknownInt);
-        Assert.AreEqual(new Vector4(1, 2, 3, 4), packet.Position);
-
-        Assert.IsFalse(FishingPacketCastAnimRequest.TryDeserialize(Bump(wire, 0), out _), "Another opcode.");
-        Assert.IsFalse(FishingPacketCastAnimRequest.TryDeserialize(Bump(wire, 2), out _), "Another sub-opcode.");
-        Assert.IsFalse(FishingPacketCastAnimRequest.TryDeserialize(wire[..^1], out _), "Cut short.");
-    }
-
-    [TestMethod]
-    public void CastRequest_RoundTrips_AndKeepsToItsOwnOpCodes()
-    {
-        var wire = new FishingPacketCastRequest { Guid = Guid, Position = new Vector4(449, -65, 365, 1), Flag = true }.Serialize();
-
-        AssertHeader(wire, 6);
-        Assert.AreEqual(4 + 8 + 16 + 1, wire.Length);
-
-        Assert.IsTrue(FishingPacketCastRequest.TryDeserialize(wire, out var packet));
-        Assert.AreEqual(Guid, packet.Guid);
-        Assert.AreEqual(new Vector4(449, -65, 365, 1), packet.Position);
-        Assert.IsTrue(packet.Flag);
-
-        Assert.IsFalse(FishingPacketCastRequest.TryDeserialize(Bump(wire, 0), out _));
-        Assert.IsFalse(FishingPacketCastRequest.TryDeserialize(Bump(wire, 2), out _));
-        Assert.IsFalse(FishingPacketCastRequest.TryDeserialize(wire[..^1], out _));
-    }
-
-    [TestMethod]
-    public void ReelInRequest_RoundTrips_AndKeepsToItsOwnOpCodes()
-    {
-        var wire = new FishingPacketReelInRequest { Guid = Guid, Flag = true }.Serialize();
-
-        AssertHeader(wire, 7);
-        Assert.AreEqual(4 + 8 + 1, wire.Length);
-
-        Assert.IsTrue(FishingPacketReelInRequest.TryDeserialize(wire, out var packet));
-        Assert.AreEqual(Guid, packet.Guid);
-        Assert.IsTrue(packet.Flag);
-
-        Assert.IsFalse(FishingPacketReelInRequest.TryDeserialize(Bump(wire, 0), out _));
-        Assert.IsFalse(FishingPacketReelInRequest.TryDeserialize(Bump(wire, 2), out _));
-        Assert.IsFalse(FishingPacketReelInRequest.TryDeserialize(wire[..^1], out _));
-    }
-
-    [TestMethod]
-    public void SpecialRequest_RoundTrips_AndKeepsToItsOwnOpCodes()
-    {
-        var wire = new FishingPacketSpecialRequest { Guid = Guid, Data = 99 }.Serialize();
-
-        AssertHeader(wire, 15);
-        Assert.AreEqual(4 + 8 + 8, wire.Length);
-
-        Assert.IsTrue(FishingPacketSpecialRequest.TryDeserialize(wire, out var packet));
-        Assert.AreEqual(Guid, packet.Guid);
-        Assert.AreEqual(99UL, packet.Data);
-
-        Assert.IsFalse(FishingPacketSpecialRequest.TryDeserialize(Bump(wire, 0), out _));
-        Assert.IsFalse(FishingPacketSpecialRequest.TryDeserialize(Bump(wire, 2), out _));
+        Assert.IsTrue(FishingCastAnimRequest.TryRead(wire, out var packet));
+        Assert.AreEqual(new FishingCastAnimRequest(Guid, CastDistance: 20, Direction: new Vector4(1, 2, 3, 4)), packet);
     }
 
     [TestMethod]
@@ -277,11 +222,11 @@ public sealed class FishingPacketTests
         ISerializablePacket[] packets =
         [
             new FishingPacketUpdateData(), new FishingPacketRegisterPlayerResponse(), new FishingPacketFishInfoUpdate(),
-            new FishingPacketCastAnimRequest(), new FishingPacketCastRequest(), new FishingPacketReelInRequest(),
+            new FishingPacketCastAnimRequest(),
             new FishingPacketSpawnProxiedFishingBobber(), new FishingPacketUpdateProxiedFishingBobber(),
             new FishingPacketSpawnProxiedFishingSchool(), new FishingPacketDespawnProxiedFishingSchool(),
             new FishingPacketUpdateProxiedFishingSchool(), new FishingPacketFishingResult(),
-            new FishingPacketSpecialRequest(), new FishingPacketSpecialResponse(), new FishingPacketSpawnFishRun(),
+            new FishingPacketSpawnFishRun(),
             new PlayerUpdatePacketUpdateCharacterState()
         ];
 
@@ -301,9 +246,7 @@ public sealed class FishingPacketTests
         AssertHeader(new FishingPacketSpawnProxiedFishingSchool().Serialize(), 11);
         AssertHeader(new FishingPacketDespawnProxiedFishingSchool().Serialize(), 12);
         AssertHeader(new FishingPacketUpdateProxiedFishingSchool().Serialize(), 13);
-        AssertHeader(new FishingPacketSpecialResponse().Serialize(), 16);
 
         Assert.AreEqual(4 + 8 + 16, new FishingPacketUpdateData().Serialize().Length);
-        Assert.AreEqual(4 + 8 + 4 + 1, new FishingPacketSpecialResponse().Serialize().Length);
     }
 }

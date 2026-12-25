@@ -1282,7 +1282,7 @@ public sealed class QuestManager : IQuestManager
 
     // Evergrove: where the tracked goal's objective stands, the same target as the objective marker, for the Take Me
     // There counter in the client's Lua metrics (TakeMeThereRequestPacketHandler). The button itself asks for a path
-    // with ClientPathRequestPacket, which is answered from the navmesh as upstream OSFR does.
+    // with ClientPathRequest, which is answered from the navmesh as upstream OSFR does.
     public bool TryGetActiveObjectiveTarget(Player player, out Vector3 targetPosition)
     {
         targetPosition = default;

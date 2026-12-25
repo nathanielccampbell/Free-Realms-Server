@@ -68,9 +68,6 @@ public sealed class PacketOpCodeGuardTests
         [nameof(BaseChatPacket)] = Family(new BaseChatPacket(PacketChat.OpCode).TryRead,
             w => { w.Write(BaseChatPacket.OpCode); w.Write(PacketChat.OpCode); }),
 
-        [nameof(BaseCoinStorePacket)] = Family(new BaseCoinStorePacket(CoinStoreItemDefinitionsRequestPacket.OpCode).TryRead,
-            w => { w.Write(BaseCoinStorePacket.OpCode); w.Write(CoinStoreItemDefinitionsRequestPacket.OpCode); }),
-
         [nameof(BaseCommandPacket)] = Family(new BaseCommandPacket(CommandPacketSetChatBubbleColor.OpCode).TryRead,
             w => { w.Write(BaseCommandPacket.OpCode); w.Write(CommandPacketSetChatBubbleColor.OpCode); }),
 
@@ -153,11 +150,6 @@ public sealed class PacketOpCodeGuardTests
             Wire(w => { w.Write(PacketClientInitializationDetails.OpCode); w.Write(-300); }),
             sizeof(short)),
 
-        // ClientMetrics is 18 ulongs and one int.
-        [nameof(PacketClientMetrics)] = Standalone<PacketClientMetrics>(PacketClientMetrics.TryDeserialize,
-            Wire(w => { w.Write(PacketClientMetrics.OpCode); w.Write(new byte[18 * sizeof(ulong) + sizeof(int)]); }),
-            sizeof(short)),
-
         [nameof(PacketGameTimeSync)] = Standalone<PacketGameTimeSync>(PacketGameTimeSync.TryDeserialize,
             new PacketGameTimeSync { Time = 1, ServerRate = 1 }.Serialize(),
             sizeof(short)),
@@ -196,10 +188,10 @@ public sealed class PacketOpCodeGuardTests
     [TestMethod]
     public void EveryChangedGuardHasARow()
     {
-        // 11 families with a sub-opcode and 19 packets with only an opcode. The packets that moved to Evergrove.Packets
+        // 10 families with a sub-opcode and 18 packets with only an opcode. The packets that moved to Evergrove.Packets
         // have no row here: ClientPacketsTests checks their numbers.
-        Assert.AreEqual(11, FamilyCases.Count());
-        Assert.AreEqual(30, Cases.Count);
+        Assert.AreEqual(10, FamilyCases.Count());
+        Assert.AreEqual(28, Cases.Count);
     }
 
     [TestMethod]
