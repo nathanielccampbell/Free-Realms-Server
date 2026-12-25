@@ -3,6 +3,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
 using Sanctuary.Packet.Common.GameCommerce;
@@ -22,13 +24,13 @@ public static class PacketInGamePurchaseCountryCodesRequestHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!PacketInGamePurchaseCountryCodesRequest.TryDeserialize(data, out var packet))
+        if (!InGamePurchaseCountryCodesRequest.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(PacketInGamePurchaseCountryCodesRequest));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(InGamePurchaseCountryCodesRequest));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(PacketInGamePurchaseCountryCodesRequest), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(InGamePurchaseCountryCodesRequest), packet);
 
         var packetInGamePurchaseCountryCodesResponse = new PacketInGamePurchaseCountryCodesResponse
         {

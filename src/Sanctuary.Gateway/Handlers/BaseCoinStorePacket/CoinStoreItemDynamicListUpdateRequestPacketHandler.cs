@@ -3,6 +3,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
 
@@ -21,13 +23,13 @@ public static class CoinStoreItemDynamicListUpdateRequestPacketHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!CoinStoreItemDynamicListUpdateRequestPacket.TryDeserialize(data, out var packet))
+        if (!CoinStoreItemDynamicListUpdateRequest.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(CoinStoreItemDynamicListUpdateRequestPacket));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(CoinStoreItemDynamicListUpdateRequest));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(CoinStoreItemDynamicListUpdateRequestPacket), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(CoinStoreItemDynamicListUpdateRequest), packet);
 
         // TODO: Dynamic Items?
         var coinStoreItemDynamicListUpdateResponsePacket = new CoinStoreItemDynamicListUpdateResponsePacket();

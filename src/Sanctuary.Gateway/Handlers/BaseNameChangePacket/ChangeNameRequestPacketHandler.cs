@@ -5,6 +5,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.Helpers;
 using Sanctuary.Database;
 using Sanctuary.Game;
@@ -36,22 +38,22 @@ public static class ChangeNameRequestPacketHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!ChangeNameRequestPacket.TryDeserialize(data, out var packet))
+        if (!NameChangeChangeNameRequest.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(ChangeNameRequestPacket));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(NameChangeChangeNameRequest));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(ChangeNameRequestPacket), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(NameChangeChangeNameRequest), packet);
 
         var nameChangeResponsePacket = new NameChangeResponsePacket
         {
-            Type = packet.Type,
-            Guid = packet.Guid,
-            Name = packet.Name
+            Type = (NameChangeType)packet.NameType,
+            Guid = packet.TargetId,
+            Name = packet.Name.ToNameData()
         };
 
-        if (packet.Type == NameChangeType.Guild)
+        if ((NameChangeType)packet.NameType == NameChangeType.Guild)
         {
             nameChangeResponsePacket.Result = OnChangeGuildName(connection, packet);
 
@@ -60,9 +62,9 @@ public static class ChangeNameRequestPacketHandler
             return true;
         }
 
-        if (connection.Player.Guid != packet.Guid)
+        if (connection.Player.Guid != packet.TargetId)
         {
-            _logger.LogError("Invalid player guid. {guid}", packet.Guid);
+            _logger.LogError("Invalid player guid. {guid}", packet.TargetId);
 
             nameChangeResponsePacket.Result = ChangeNameResponse.Error;
 
@@ -71,7 +73,7 @@ public static class ChangeNameRequestPacketHandler
             return true;
         }
 
-        nameChangeResponsePacket.Result = packet.Type switch
+        nameChangeResponsePacket.Result = (NameChangeType)packet.NameType switch
         {
             NameChangeType.Character => OnChangeCharacterName(connection, packet),
             _ => ChangeNameResponse.Error
@@ -82,7 +84,7 @@ public static class ChangeNameRequestPacketHandler
         return true;
     }
 
-    private static ChangeNameResponse OnChangeCharacterName(GatewayConnection connection, ChangeNameRequestPacket packet)
+    private static ChangeNameResponse OnChangeCharacterName(GatewayConnection connection, NameChangeChangeNameRequest packet)
     {
         // The same rules as at creation and in the name check (CharacterNameRules).
         if (CharacterNameRules.Check(packet.Name.FirstName, packet.Name.LastName, _resourceManager.NameFilter) != CharacterNameProblem.None)
@@ -141,13 +143,13 @@ public static class ChangeNameRequestPacketHandler
         return ChangeNameResponse.Pending;
     }
 
-    private static ChangeNameResponse OnChangeGuildName(GatewayConnection connection, ChangeNameRequestPacket packet)
+    private static ChangeNameResponse OnChangeGuildName(GatewayConnection connection, NameChangeChangeNameRequest packet)
     {
         if (connection.Player.GuildData is null)
             return ChangeNameResponse.Error;
 
         var guildGuid = connection.Player.GuildData.Guid;
-        var guildName = GuildHelper.NormalizeName(packet.Name.FullName);
+        var guildName = GuildHelper.NormalizeName(packet.Name.ToNameData().FullName);
 
         if (!GuildHelper.IsValidName(guildName))
             return ChangeNameResponse.Error;

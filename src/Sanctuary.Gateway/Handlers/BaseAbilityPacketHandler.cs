@@ -3,6 +3,8 @@ using System;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.IO;
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
@@ -31,7 +33,7 @@ public static class BaseAbilityPacketHandler
 
         return opCode switch
         {
-            AbilityPacketRequestAbilityDefinition.OpCode => AbilityPacketRequestAbilityDefinitionHandler.HandlePacket(connection, reader.Span),
+            AbilityRequestAbilityDefinition.PacketNumber => AbilityPacketRequestAbilityDefinitionHandler.HandlePacket(connection, reader.Span),
             AbilityPacketDetonateProjectile.OpCode => AbilityPacketDetonateProjectileHandler.HandlePacket(connection, reader.Span),
             AbilityPacketClientRequestStartAbility.OpCode => AbilityPacketClientRequestStartAbilityHandler.HandlePacket(connection, reader.Span),
             _ => false

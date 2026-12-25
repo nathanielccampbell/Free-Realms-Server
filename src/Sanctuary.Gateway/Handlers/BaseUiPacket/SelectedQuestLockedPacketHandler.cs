@@ -3,6 +3,8 @@ using System;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
 
@@ -21,14 +23,14 @@ public static class SelectedQuestLockedPacketHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!SelectedQuestLockedPacket.TryDeserialize(data, out var packet))
+        if (!UiSelectedQuestLocked.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(SelectedQuestLockedPacket));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(UiSelectedQuestLocked));
             return false;
         }
 
         _logger.LogDebug("{player}'s tracked quest (QuestId={questId}) locked-state changed to {isLocked}.",
-            connection.Player.Name, connection.Player.Quests.ActiveQuestId, packet.IsLocked);
+            connection.Player.Name, connection.Player.Quests.ActiveQuestId, packet.Locked);
 
         return true;
     }

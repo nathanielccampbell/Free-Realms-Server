@@ -3,6 +3,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.IO;
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
@@ -32,9 +34,9 @@ public static class BaseCoinStorePacketHandler
         return opCode switch
         {
             CoinStoreItemDefinitionsRequestPacket.OpCode => CoinStoreItemDefinitionsRequestPacketHandler.HandlePacket(connection, reader.Span),
-            CoinStoreSellToClientRequestPacket.OpCode => CoinStoreSellToClientRequestPacketHandler.HandlePacket(connection, reader.Span),
-            CoinStoreBuyFromClientRequestPacket.OpCode => CoinStoreBuyFromClientRequestPacketHandler.HandlePacket(connection, reader.Span),
-            CoinStoreItemDynamicListUpdateRequestPacket.OpCode => CoinStoreItemDynamicListUpdateRequestPacketHandler.HandlePacket(connection, reader.Span),
+            CoinStoreSellToClientRequest.PacketNumber => CoinStoreSellToClientRequestPacketHandler.HandlePacket(connection, reader.Span),
+            CoinStoreBuyFromClientRequest.PacketNumber => CoinStoreBuyFromClientRequestPacketHandler.HandlePacket(connection, reader.Span),
+            CoinStoreItemDynamicListUpdateRequest.PacketNumber => CoinStoreItemDynamicListUpdateRequestPacketHandler.HandlePacket(connection, reader.Span),
             _ => false
         };
     }

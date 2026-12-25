@@ -5,6 +5,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.Helpers;
 using Sanctuary.Database;
 using Sanctuary.Game;
@@ -36,21 +38,21 @@ public static class CheckNamePacketHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!CheckNamePacket.TryDeserialize(data, out var packet))
+        if (!NameChangeCheckName.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(CheckNamePacket));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(NameChangeCheckName));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(CheckNamePacket), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(NameChangeCheckName), packet);
 
         var checkNameResponsePacket = new CheckNameResponsePacket();
 
-        checkNameResponsePacket.Type = packet.Type;
-        checkNameResponsePacket.Guid = packet.Guid;
+        checkNameResponsePacket.Type = (NameChangeType)packet.NameType;
+        checkNameResponsePacket.Guid = packet.TargetId;
 
         // TODO: Check if we have the item that let's us change name.
-        if (packet.Token)
+        if (packet.CheckOnly)
         {
             // While the rename cooldown runs, the chat says until when. The client answers AlreadyPendingRequest with
             // its "Rename Pending" window (PaidNameChange.lua NameChangePending), which has no buy button. MissingItem
@@ -70,9 +72,9 @@ public static class CheckNamePacketHandler
             return true;
         }
 
-        checkNameResponsePacket.Name = packet.Name;
+        checkNameResponsePacket.Name = packet.Name.ToNameData();
 
-        checkNameResponsePacket.Result = packet.Type switch
+        checkNameResponsePacket.Result = (NameChangeType)packet.NameType switch
         {
             NameChangeType.Character => OnCheckCharacterName(connection, packet),
             NameChangeType.Guild => OnCheckGuildName(connection, packet),
@@ -85,9 +87,9 @@ public static class CheckNamePacketHandler
     }
 
     /// <summary>The time left before the player's character may be renamed, or <c>null</c> if it may be now.</summary>
-    private static TimeSpan? CharacterRenameCooldown(GatewayConnection connection, CheckNamePacket packet)
+    private static TimeSpan? CharacterRenameCooldown(GatewayConnection connection, NameChangeCheckName packet)
     {
-        if (packet.Type != NameChangeType.Character)
+        if ((NameChangeType)packet.NameType != NameChangeType.Character)
             return null;
 
         using var dbContext = _dbContextFactory.CreateDbContext();
@@ -102,7 +104,7 @@ public static class CheckNamePacketHandler
         return remaining > TimeSpan.Zero ? remaining : null;
     }
 
-    private static CheckNameResponse OnCheckCharacterName(GatewayConnection connection, CheckNamePacket packet)
+    private static CheckNameResponse OnCheckCharacterName(GatewayConnection connection, NameChangeCheckName packet)
     {
         // The same rules as at creation (CharacterNameRules).
         switch (CharacterNameRules.Check(packet.Name.FirstName, packet.Name.LastName, _resourceManager.NameFilter))
@@ -135,9 +137,9 @@ public static class CheckNamePacketHandler
         return CheckNameResponse.Available;
     }
 
-    private static CheckNameResponse OnCheckGuildName(GatewayConnection connection, CheckNamePacket packet)
+    private static CheckNameResponse OnCheckGuildName(GatewayConnection connection, NameChangeCheckName packet)
     {
-        var guildName = GuildHelper.NormalizeName(packet.Name.FullName);
+        var guildName = GuildHelper.NormalizeName(packet.Name.ToNameData().FullName);
 
         switch (GuildHelper.ValidateName(guildName))
         {

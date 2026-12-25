@@ -3,6 +3,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.Helpers;
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
@@ -23,13 +25,13 @@ public static class PacketInGamePurchaseCurrencyCodesRequestHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!PacketInGamePurchaseCurrencyCodesRequest.TryDeserialize(data, out var packet))
+        if (!InGamePurchaseCurrencyCodesRequest.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(PacketInGamePurchaseCurrencyCodesRequest));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(InGamePurchaseCurrencyCodesRequest));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(PacketInGamePurchaseCurrencyCodesRequest), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(InGamePurchaseCurrencyCodesRequest), packet);
 
         var packetInGamePurchaseCurrencyCodesResponse = new PacketInGamePurchaseCurrencyCodesResponse
         {

@@ -3,6 +3,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
 using Sanctuary.Core.Helpers;
@@ -22,13 +24,13 @@ public static class PlayerUpdatePacketRequestStripEffectHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!PlayerUpdatePacketRequestStripEffect.TryDeserialize(data, out var packet))
+        if (!PlayerUpdateRequestStripEffect.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}. ( Data: {data} )", nameof(PlayerUpdatePacketRequestStripEffect), PacketLog.Hex(data));
+            _logger.LogError("Failed to deserialize {packet}. ( Data: {data} )", nameof(PlayerUpdateRequestStripEffect), PacketLog.Hex(data));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(PlayerUpdatePacketRequestStripEffect), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(PlayerUpdateRequestStripEffect), packet);
 
         connection.Player.RemoveEffect(packet.TagId);
 

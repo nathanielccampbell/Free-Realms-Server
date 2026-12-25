@@ -3,6 +3,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.IO;
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
@@ -31,7 +33,7 @@ public static class BasePlayerTitlePacketHandler
 
         return opCode switch
         {
-            PlayerTitleRequestSelectPacket.OpCode => PlayerTitleRequestSelectPacketHandler.HandlePacket(connection, reader.Span),
+            PlayerTitleRequestSelect.PacketNumber => PlayerTitleRequestSelectPacketHandler.HandlePacket(connection, reader.Span),
             _ => false
         };
     }

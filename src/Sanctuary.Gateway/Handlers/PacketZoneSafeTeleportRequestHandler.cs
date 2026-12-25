@@ -5,6 +5,8 @@ using System.Numerics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Game;
 using Sanctuary.Game.Helpers;
 using Sanctuary.Game.Zones;
@@ -32,13 +34,13 @@ public static class PacketZoneSafeTeleportRequestHandler
 
     public static bool HandlePacket(GatewayConnection connection, Span<byte> data)
     {
-        if (!PacketZoneSafeTeleportRequest.TryDeserialize(data, out var packet))
+        if (!ZoneSafeTeleportRequest.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(PacketZoneSafeTeleportRequest));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(ZoneSafeTeleportRequest));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(PacketZoneSafeTeleportRequest), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(ZoneSafeTeleportRequest), packet);
 
         // Out of a house or a fishing hole: the hub points of interest are all in the starting zone. A zone change that
         // comes too soon after the last waits for its turn (ZoneTeleports).

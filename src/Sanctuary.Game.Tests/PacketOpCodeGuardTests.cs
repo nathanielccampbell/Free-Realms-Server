@@ -74,9 +74,6 @@ public sealed class PacketOpCodeGuardTests
         [nameof(BaseCommandPacket)] = Family(new BaseCommandPacket(CommandPacketSetChatBubbleColor.OpCode).TryRead,
             w => { w.Write(BaseCommandPacket.OpCode); w.Write(CommandPacketSetChatBubbleColor.OpCode); }),
 
-        [nameof(BaseFotomatPacket)] = Family(new BaseFotomatPacket(PacketPortraitDataRequest.OpCode).TryRead,
-            w => { w.Write(BaseFotomatPacket.OpCode); w.Write(PacketPortraitDataRequest.OpCode); }),
-
         [nameof(BaseFriendPacket)] = Family(new BaseFriendPacket(FriendAddPacket.OpCode).TryRead,
             w => { w.Write(BaseFriendPacket.OpCode); w.Write(FriendAddPacket.OpCode); }),
 
@@ -89,13 +86,6 @@ public sealed class PacketOpCodeGuardTests
         [nameof(BaseLobbyGameDefinitionPacket)] = Family(new BaseLobbyGameDefinitionPacket(LobbyGameDefinitionPacketDefinitionsRequest.OpCode).TryRead,
             w => { w.Write(BaseLobbyGameDefinitionPacket.OpCode); w.Write(LobbyGameDefinitionPacketDefinitionsRequest.OpCode); }),
 
-        [nameof(BaseNameChangePacket)] = Family(new BaseNameChangePacket(CheckNamePacket.OpCode).TryRead,
-            w => { w.Write(BaseNameChangePacket.OpCode); w.Write(CheckNamePacket.OpCode); }),
-
-        // The title family's sub-opcode is an int on the wire.
-        [nameof(BasePlayerTitlePacket)] = Family(new BasePlayerTitlePacket(PlayerTitleRequestSelectPacket.OpCode).TryRead,
-            w => { w.Write(BasePlayerTitlePacket.OpCode); w.Write((int)PlayerTitleRequestSelectPacket.OpCode); }),
-
         [nameof(BasePlayerUpdatePacket)] = Family(new BasePlayerUpdatePacket(PlayerUpdatePacketItemDefinitionRequest.OpCode).TryRead,
             w => { w.Write(BasePlayerUpdatePacket.OpCode); w.Write(PlayerUpdatePacketItemDefinitionRequest.OpCode); }),
 
@@ -104,9 +94,6 @@ public sealed class PacketOpCodeGuardTests
 
         [nameof(PacketBaseInGamePurchase)] = Family(new PacketBaseInGamePurchase(PacketInGamePurchasePreviewOrder.OpCode).TryRead,
             w => { w.Write(PacketBaseInGamePurchase.OpCode); w.Write(PacketInGamePurchasePreviewOrder.OpCode); }),
-
-        [nameof(WallOfDataBasePacket)] = Family(new WallOfDataBasePacket(WallOfDataUIEventPacket.OpCode).TryRead,
-            w => { w.Write(WallOfDataBasePacket.OpCode); w.Write(WallOfDataUIEventPacket.OpCode); }),
 
         // Packets with an opcode and no family: the client gateway, login server and gateway-to-login links.
 
@@ -166,10 +153,6 @@ public sealed class PacketOpCodeGuardTests
             Wire(w => { w.Write(PacketClientInitializationDetails.OpCode); w.Write(-300); }),
             sizeof(short)),
 
-        [nameof(PacketClientLog)] = Standalone<PacketClientLog>(PacketClientLog.TryDeserialize,
-            Wire(w => { w.Write(PacketClientLog.OpCode); w.Write("client.log"); w.Write("message"); }),
-            sizeof(short)),
-
         // ClientMetrics is 18 ulongs and one int.
         [nameof(PacketClientMetrics)] = Standalone<PacketClientMetrics>(PacketClientMetrics.TryDeserialize,
             Wire(w => { w.Write(PacketClientMetrics.OpCode); w.Write(new byte[18 * sizeof(ulong) + sizeof(int)]); }),
@@ -177,22 +160,6 @@ public sealed class PacketOpCodeGuardTests
 
         [nameof(PacketGameTimeSync)] = Standalone<PacketGameTimeSync>(PacketGameTimeSync.TryDeserialize,
             new PacketGameTimeSync { Time = 1, ServerRate = 1 }.Serialize(),
-            sizeof(short)),
-
-        [nameof(PacketSetLocale)] = Standalone<PacketSetLocale>(PacketSetLocale.TryDeserialize,
-            Wire(w => { w.Write(PacketSetLocale.OpCode); w.Write("en_US"); }),
-            sizeof(short)),
-
-        [nameof(PacketWorldTeleportRequest)] = Standalone<PacketWorldTeleportRequest>(PacketWorldTeleportRequest.TryDeserialize,
-            Wire(w => { w.Write(PacketWorldTeleportRequest.OpCode); w.Write(1UL); }),
-            sizeof(short)),
-
-        [nameof(PacketZoneSafeTeleportRequest)] = Standalone<PacketZoneSafeTeleportRequest>(PacketZoneSafeTeleportRequest.TryDeserialize,
-            Wire(w => w.Write(PacketZoneSafeTeleportRequest.OpCode)),
-            sizeof(short)),
-
-        [nameof(PacketZoneTeleportRequest)] = Standalone<PacketZoneTeleportRequest>(PacketZoneTeleportRequest.TryDeserialize,
-            Wire(w => { w.Write(PacketZoneTeleportRequest.OpCode); w.Write(1); }),
             sizeof(short)),
 
         [nameof(PlayerUpdatePacketCameraUpdate)] = Standalone<PlayerUpdatePacketCameraUpdate>(PlayerUpdatePacketCameraUpdate.TryDeserialize,
@@ -229,10 +196,10 @@ public sealed class PacketOpCodeGuardTests
     [TestMethod]
     public void EveryChangedGuardHasARow()
     {
-        // 15 families with a sub-opcode and 24 packets with only an opcode. What the client sends of the inventory and
-        // mount families is in Evergrove.Packets now, and ClientPacketsTests checks its numbers.
-        Assert.AreEqual(15, FamilyCases.Count());
-        Assert.AreEqual(39, Cases.Count);
+        // 11 families with a sub-opcode and 19 packets with only an opcode. The packets that moved to Evergrove.Packets
+        // have no row here: ClientPacketsTests checks their numbers.
+        Assert.AreEqual(11, FamilyCases.Count());
+        Assert.AreEqual(30, Cases.Count);
     }
 
     [TestMethod]
