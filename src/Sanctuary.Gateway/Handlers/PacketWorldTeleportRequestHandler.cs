@@ -4,6 +4,8 @@ using System.Linq;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.Helpers;
 using Sanctuary.Game;
 using Sanctuary.Game.Helpers;
@@ -32,18 +34,18 @@ public static class PacketWorldTeleportRequestHandler
 
     public static bool HandlePacket(GatewayConnection connection, Span<byte> data)
     {
-        if (!PacketWorldTeleportRequest.TryDeserialize(data, out var packet))
+        if (!WorldTeleportRequest.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(PacketWorldTeleportRequest));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(WorldTeleportRequest));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(PacketWorldTeleportRequest), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(WorldTeleportRequest), packet);
 
-        if (!connection.Player.Friends.Any(friend => friend.Guid == packet.Guid))
+        if (!connection.Player.Friends.Any(friend => friend.Guid == packet.TargetEntityId))
             return true;
 
-        if (!_zoneManager.TryGetPlayer(packet.Guid, out var player) || !player.Visible)
+        if (!_zoneManager.TryGetPlayer(packet.TargetEntityId, out var player) || !player.Visible)
             return true;
 
         var position = player.Position;

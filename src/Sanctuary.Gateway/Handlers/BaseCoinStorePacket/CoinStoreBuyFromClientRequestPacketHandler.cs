@@ -5,6 +5,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.Helpers;
 using Sanctuary.Database;
 using Sanctuary.Game;
@@ -34,13 +36,13 @@ public static class CoinStoreBuyFromClientRequestPacketHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!CoinStoreBuyFromClientRequestPacket.TryDeserialize(data, out var coinStoreBuyFromClientRequestPacket))
+        if (!CoinStoreBuyFromClientRequest.TryRead(data, out var coinStoreBuyFromClientRequestPacket))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(CoinStoreBuyFromClientRequestPacket));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(CoinStoreBuyFromClientRequest));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(CoinStoreBuyFromClientRequestPacket), coinStoreBuyFromClientRequestPacket);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(CoinStoreBuyFromClientRequest), coinStoreBuyFromClientRequestPacket);
 
         var coinStoreTransactionCompletePacket = new CoinStoreTransactionCompletePacket
         {
@@ -50,7 +52,7 @@ public static class CoinStoreBuyFromClientRequestPacketHandler
             }
         };
 
-        var clientItem = connection.Player.Items.SingleOrDefault(x => x.Id == coinStoreBuyFromClientRequestPacket.ItemGuid);
+        var clientItem = connection.Player.Items.SingleOrDefault(x => x.Id == coinStoreBuyFromClientRequestPacket.ItemId);
 
         if (clientItem is null)
         {
@@ -98,7 +100,7 @@ public static class CoinStoreBuyFromClientRequestPacketHandler
                 dbQuery.Character.Coins, out var plan, out var refusal))
         {
             _logger.LogWarning("{player} asked to sell {quantity} of item {item} (definition {definition}, {count} owned): {refusal}.",
-                connection.Player.Guid, coinStoreBuyFromClientRequestPacket.Quantity, coinStoreBuyFromClientRequestPacket.ItemGuid,
+                connection.Player.Guid, coinStoreBuyFromClientRequestPacket.Quantity, coinStoreBuyFromClientRequestPacket.ItemId,
                 clientItem.Definition, dbItem.Count, refusal);
 
             // CoinStoreSaleRefusal uses the client's result codes, which upstream named CoinStoreTransactionResult.
@@ -154,7 +156,7 @@ public static class CoinStoreBuyFromClientRequestPacketHandler
         {
             var clientUpdatePacketItemDelete = new ClientUpdatePacketItemDelete
             {
-                ItemGuid = coinStoreBuyFromClientRequestPacket.ItemGuid
+                ItemGuid = coinStoreBuyFromClientRequestPacket.ItemId
             };
 
             connection.SendTunneled(clientUpdatePacketItemDelete);
@@ -163,7 +165,7 @@ public static class CoinStoreBuyFromClientRequestPacketHandler
         {
             var clientUpdatePacketItemUpdate = new ClientUpdatePacketItemUpdate
             {
-                ItemGuid = coinStoreBuyFromClientRequestPacket.ItemGuid,
+                ItemGuid = coinStoreBuyFromClientRequestPacket.ItemId,
                 Count = clientItem.Count,
             };
 

@@ -3,6 +3,8 @@ using System;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.IO;
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
@@ -33,9 +35,9 @@ public static class BaseUiPacketHandler
 
         switch (subOpCode)
         {
-            case SelectQuestPacket.OpCode:
+            case UiSelectQuest.PacketNumber:
                 return SelectQuestPacketHandler.HandlePacket(connection, fullBuffer);
-            case SelectedQuestLockedPacket.OpCode:
+            case UiSelectedQuestLocked.PacketNumber:
                 return SelectedQuestLockedPacketHandler.HandlePacket(connection, fullBuffer);
             case 6:
                 _logger.LogInformation("SelectTaskRequest from {name}. Payload: {data}", connection.Player.Name, PacketLog.Hex(reader.RemainingSpan));

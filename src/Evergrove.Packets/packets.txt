@@ -186,3 +186,90 @@ in UiMode 24
   Mode i32
 in InWater 28
   InWater bool
+
+family PlayerUpdate i16 35 i16
+in RequestStripEffect 33
+  TagId i32
+
+family Ability i16 36 i16
+in RequestAbilityDefinition 12
+  AbilityId i32
+
+family Ui i16 47 u8
+in SelectQuest 12
+  QuestId i32
+in SelectedQuestLocked 13
+  Locked bool
+
+family Quest i16 49 i32
+in Reply 2
+  QuestId i32
+  Accepted bool
+in EndReply 14
+  QuestId i32
+
+family InGamePurchase i16 66 i16
+in CurrencyCodesRequest 16
+  Language text
+in CountryCodesRequest 20
+  Language text
+in SubscriptionProductsRequest 22
+  Language text
+  CurrencyCode text
+in AccountInfoRequest 25
+  Language text
+
+family Matchmaking i16 141 i16
+in ListQueuesRequest 1
+  EntityId u64
+
+family PlayerTitle i16 152 i32
+in RequestSelect 4
+  TitleId i32
+
+family Portrait i16 156 i16
+in ImageRequest 2
+  EntityId u64
+  PictureKind text
+
+family CoinStore i16 165 i16
+in SellToClientRequest 4
+  MerchantEntityId u64
+  Unknown1 i32 # meaning not shown by the code or recordings
+  ItemDefinitionId i32
+  TintId i32
+  Quantity i32
+in BuyFromClientRequest 5
+  MerchantEntityId u64
+  ItemId i32
+  Quantity i32
+in ItemDynamicListUpdateRequest 8
+
+family NameChange i16 192 i16
+in CheckName 1
+  NameType i32
+  TargetId u64
+  Name CharacterName
+  CheckOnly bool
+in ChangeNameRequest 3
+  NameType i32
+  TargetId u64
+  Name CharacterName
+
+family UiLog i16 194 u8
+in Event 4
+  InterfacePartName text
+  FunctionName text
+  Argument text
+
+alone
+in WorldTeleportRequest i16 58
+  TargetEntityId u64
+in SetLocale i16 88
+  Language text
+in ZoneTeleportRequest i16 90
+  PointOfInterestId i32
+in ClientLog i16 109
+  LogFileName text
+  LogMessage text
+in ZoneSafeTeleportRequest i16 122

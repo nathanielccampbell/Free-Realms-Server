@@ -3,6 +3,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
 
@@ -21,16 +23,16 @@ public static class PacketSetLocaleHandler
 
     public static bool HandlePacket(GatewayConnection connection, Span<byte> data)
     {
-        if (!PacketSetLocale.TryDeserialize(data, out var packet))
+        if (!SetLocale.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(PacketSetLocale));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(SetLocale));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(PacketSetLocale), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(SetLocale), packet);
 
-        if (!string.IsNullOrEmpty(packet.Locale))
-            connection.Locale = packet.Locale;
+        if (!string.IsNullOrEmpty(packet.Language))
+            connection.Locale = packet.Language;
 
         return true;
     }

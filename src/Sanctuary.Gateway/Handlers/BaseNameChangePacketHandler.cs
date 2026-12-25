@@ -3,6 +3,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.IO;
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
@@ -31,8 +33,8 @@ public static class BaseNameChangePacketHandler
 
         return opCode switch
         {
-            CheckNamePacket.OpCode => CheckNamePacketHandler.HandlePacket(connection, reader.Span),
-            ChangeNameRequestPacket.OpCode => ChangeNameRequestPacketHandler.HandlePacket(connection, reader.Span),
+            NameChangeCheckName.PacketNumber => CheckNamePacketHandler.HandlePacket(connection, reader.Span),
+            NameChangeChangeNameRequest.PacketNumber => ChangeNameRequestPacketHandler.HandlePacket(connection, reader.Span),
             _ => false
         };
     }

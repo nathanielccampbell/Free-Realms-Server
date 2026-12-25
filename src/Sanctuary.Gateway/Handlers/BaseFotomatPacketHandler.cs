@@ -3,6 +3,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.IO;
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
@@ -31,7 +33,7 @@ public static class BaseFotomatPacketHandler
 
         return opCode switch
         {
-            PacketPortraitDataRequest.OpCode => PacketPortraitDataRequestHandler.HandlePacket(connection, reader.Span),
+            PortraitImageRequest.PacketNumber => PacketPortraitDataRequestHandler.HandlePacket(connection, reader.Span),
             _ => false
         };
     }

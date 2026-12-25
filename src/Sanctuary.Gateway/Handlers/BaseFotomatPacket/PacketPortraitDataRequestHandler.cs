@@ -3,6 +3,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.Helpers;
 using Sanctuary.Game;
 using Sanctuary.Packet;
@@ -25,19 +27,19 @@ public static class PacketPortraitDataRequestHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!PacketPortraitDataRequest.TryDeserialize(data, out var packetPortraitDataRequest))
+        if (!PortraitImageRequest.TryRead(data, out var packetPortraitDataRequest))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(PacketPortraitDataRequest));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(PortraitImageRequest));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(PacketPortraitDataRequest), packetPortraitDataRequest);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(PortraitImageRequest), packetPortraitDataRequest);
 
-        if (!Enum.TryParse<PortraitProvider>(packetPortraitDataRequest.Provider, out var portraitProvider)
+        if (!Enum.TryParse<PortraitProvider>(packetPortraitDataRequest.PictureKind, out var portraitProvider)
             || !Enum.IsDefined(portraitProvider))
             return true;
 
-        if (!_zoneManager.TryGetPlayer(packetPortraitDataRequest.Guid, out var portraitPlayer))
+        if (!_zoneManager.TryGetPlayer(packetPortraitDataRequest.EntityId, out var portraitPlayer))
             return true;
 
         var packetPlayerImageData = portraitPlayer.GetPortraitPacket(portraitProvider);

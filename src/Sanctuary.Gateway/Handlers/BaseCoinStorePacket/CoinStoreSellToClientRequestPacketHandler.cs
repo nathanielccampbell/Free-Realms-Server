@@ -6,6 +6,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.Helpers;
 using Sanctuary.Core.IO;
 using Sanctuary.Database;
@@ -40,13 +42,13 @@ public static class CoinStoreSellToClientRequestPacketHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!CoinStoreSellToClientRequestPacket.TryDeserialize(data, out var coinStoreSellToClientRequestPacket))
+        if (!CoinStoreSellToClientRequest.TryRead(data, out var coinStoreSellToClientRequestPacket))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(CoinStoreSellToClientRequestPacket));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(CoinStoreSellToClientRequest));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(CoinStoreSellToClientRequestPacket), coinStoreSellToClientRequestPacket);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(CoinStoreSellToClientRequest), coinStoreSellToClientRequestPacket);
 
         var coinStoreTransactionCompletePacket = new CoinStoreTransactionCompletePacket
         {
@@ -57,9 +59,9 @@ public static class CoinStoreSellToClientRequestPacketHandler
         };
 
         if (coinStoreSellToClientRequestPacket.Quantity <= 0 ||
-            !_resourceManager.ClientItemDefinitions.TryGetValue(coinStoreSellToClientRequestPacket.ItemRecord.Definition, out var clientItemDefinition))
+            !_resourceManager.ClientItemDefinitions.TryGetValue(coinStoreSellToClientRequestPacket.ItemDefinitionId, out var clientItemDefinition))
         {
-            _logger.LogWarning("User tried to buy unknown item definition. {guid} {definition}", connection.Player.Guid, coinStoreSellToClientRequestPacket.ItemRecord.Definition);
+            _logger.LogWarning("User tried to buy unknown item definition. {guid} {definition}", connection.Player.Guid, coinStoreSellToClientRequestPacket.ItemDefinitionId);
 
             coinStoreTransactionCompletePacket.Result = CoinStoreTransactionResult.InvalidItem;
 
@@ -129,13 +131,13 @@ public static class CoinStoreSellToClientRequestPacketHandler
 
         var isHousingInventory = StoreInventoryPurchasePolicy.IsHousingInventoryItem(clientItemDefinition);
 
-        var tint = coinStoreSellToClientRequestPacket.ItemRecord.Tint;
+        var tint = coinStoreSellToClientRequestPacket.TintId;
 
         var hasTintGroup = _resourceManager.CoinStoreItems.TryGetValue(clientItemDefinition.Id, out var coinStoreItem)
             && coinStoreItem.TintGroupId != NoTintGroupId;
 
         if (isHousingInventory)
-            tint = StoreInventoryPurchasePolicy.ResolveHousingTint(clientItemDefinition, coinStoreSellToClientRequestPacket.ItemRecord.Tint);
+            tint = StoreInventoryPurchasePolicy.ResolveHousingTint(clientItemDefinition, coinStoreSellToClientRequestPacket.TintId);
         else if (!hasTintGroup)
             tint = clientItemDefinition.Icon.TintId;
 
@@ -334,7 +336,7 @@ public static class CoinStoreSellToClientRequestPacketHandler
         return true;
     }
 
-    private static bool BuyPet(GatewayConnection connection, CoinStoreSellToClientRequestPacket coinStoreSellToClientRequestPacket,
+    private static bool BuyPet(GatewayConnection connection, CoinStoreSellToClientRequest coinStoreSellToClientRequestPacket,
         CoinStoreTransactionCompletePacket coinStoreTransactionCompletePacket, ClientItemDefinition clientItemDefinition, int tint,
         bool hasTintGroup, int totalCost)
     {

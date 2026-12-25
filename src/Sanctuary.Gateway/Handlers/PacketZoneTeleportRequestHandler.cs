@@ -4,6 +4,8 @@ using System.Numerics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Game;
 using Sanctuary.Game.Helpers;
 using Sanctuary.Packet;
@@ -29,15 +31,15 @@ public static class PacketZoneTeleportRequestHandler
 
     public static bool HandlePacket(GatewayConnection connection, Span<byte> data)
     {
-        if (!PacketZoneTeleportRequest.TryDeserialize(data, out var packet))
+        if (!ZoneTeleportRequest.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(PacketZoneTeleportRequest));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(ZoneTeleportRequest));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(PacketZoneTeleportRequest), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(ZoneTeleportRequest), packet);
 
-        if (!_resourceManager.PointOfInterests.TryGetValue(packet.Id, out var pointOfInterest))
+        if (!_resourceManager.PointOfInterests.TryGetValue(packet.PointOfInterestId, out var pointOfInterest))
         {
             _logger.LogError("Invalid point of interest.");
             return true;

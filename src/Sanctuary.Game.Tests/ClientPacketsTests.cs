@@ -26,6 +26,15 @@ public sealed class ClientPacketsTests
         return read;
     };
 
+    /// <summary>How many bytes the numbers at the start of a packet take. The first is always two bytes.</summary>
+    private static int NumbersSize(byte first) => first switch
+    {
+        58 or 88 or 90 or 109 or 122 => 2,   // one number only
+        47 or 53 or 168 or 194 => 3,
+        49 or 152 => 6,
+        _ => 4
+    };
+
     private static readonly CharacterName Name = new(1, 2, 3, "Ann", "Lee");
 
     private const string NameHex = "01000000" + "02000000" + "03000000" + "03000000416E6E" + "030000004C6565";
@@ -108,6 +117,46 @@ public sealed class ClientPacketsTests
         ("3500130200000003000000", new PetUtilityFeed(PetId: 2, Unknown1: 3), Of<PetUtilityFeed>()),
         ("35001801000000", new PetUiMode(Mode: 1), Of<PetUiMode>()),
         ("35001C01", new PetInWater(InWater: true), Of<PetInWater>()),
+
+        // Player update (35) and ability (36). RequestAbilityDefinition: recorded.
+        ("2300210007000000", new PlayerUpdateRequestStripEffect(TagId: 7), Of<PlayerUpdateRequestStripEffect>()),
+        ("24000C0030120000", new AbilityRequestAbilityDefinition(AbilityId: 4656), Of<AbilityRequestAbilityDefinition>()),
+
+        // Quests: the selected one (47), an offer's answer and a finished quest (49).
+        ("2F000C030A0000", new UiSelectQuest(QuestId: 2563), Of<UiSelectQuest>()),
+        ("2F000D01", new UiSelectedQuestLocked(Locked: true), Of<UiSelectedQuestLocked>()),
+        ("310002000000030A000001", new QuestReply(QuestId: 2563, Accepted: true), Of<QuestReply>()),
+        ("310002000000040A000000", new QuestReply(QuestId: 2564, Accepted: false), Of<QuestReply>()),
+        ("31000E000000030A0000", new QuestEndReply(QuestId: 2563), Of<QuestEndReply>()),
+
+        // In-game shop (66): all recorded.
+        ("4200100005000000656E5F5553", new InGamePurchaseCurrencyCodesRequest(Language: "en_US"), Of<InGamePurchaseCurrencyCodesRequest>()),
+        ("4200140005000000656E5F5553", new InGamePurchaseCountryCodesRequest(Language: "en_US"), Of<InGamePurchaseCountryCodesRequest>()),
+        ("4200160005000000656E5F555303000000555344", new InGamePurchaseSubscriptionProductsRequest(Language: "en_US", CurrencyCode: "USD"), Of<InGamePurchaseSubscriptionProductsRequest>()),
+        ("4200190005000000656E5F5553", new InGamePurchaseAccountInfoRequest(Language: "en_US"), Of<InGamePurchaseAccountInfoRequest>()),
+
+        // Matchmaking (141), titles (152) and portraits (156).
+        ("8D0001000500000000000000", new MatchmakingListQueuesRequest(EntityId: 5), Of<MatchmakingListQueuesRequest>()),
+        ("98000400000007000000", new PlayerTitleRequestSelect(TitleId: 7), Of<PlayerTitleRequestSelect>()),
+        ("9C0002000500000000000000080000004865616473686F74", new PortraitImageRequest(EntityId: 5, PictureKind: "Headshot"), Of<PortraitImageRequest>()),
+
+        // Coin store (165): all recorded.
+        ("A50004002200000050140000D40100005A0B00000000000001000000", new CoinStoreSellToClientRequest(MerchantEntityId: 0x145000000022, Unknown1: 468, ItemDefinitionId: 2906, TintId: 0, Quantity: 1), Of<CoinStoreSellToClientRequest>()),
+        ("A50004000000000000000000FFFFFFFF950A0000E400000001000000", new CoinStoreSellToClientRequest(MerchantEntityId: 0, Unknown1: -1, ItemDefinitionId: 2709, TintId: 228, Quantity: 1), Of<CoinStoreSellToClientRequest>()),
+        ("A500050000000000000000004A10000001000000", new CoinStoreBuyFromClientRequest(MerchantEntityId: 0, ItemId: 4170, Quantity: 1), Of<CoinStoreBuyFromClientRequest>()),
+        ("A5000800", new CoinStoreItemDynamicListUpdateRequest(), Of<CoinStoreItemDynamicListUpdateRequest>()),
+
+        // Names (192) and the log of what the player does in the windows (194; Event: recorded).
+        ("C0000100030000000500000000000000" + NameHex + "00", new NameChangeCheckName(NameType: 3, TargetId: 5, Name, CheckOnly: false), Of<NameChangeCheckName>()),
+        ("C0000300010000000500000000000000" + NameHex, new NameChangeChangeNameRequest(NameType: 1, TargetId: 5, Name), Of<NameChangeChangeNameRequest>()),
+        ("C200040D000000536F6369616C48616E646C65720400000053686F7700000000", new UiLogEvent(InterfacePartName: "SocialHandler", FunctionName: "Show", Argument: ""), Of<UiLogEvent>()),
+
+        // Packets with one number only. ZoneTeleportRequest, SetLocale and ClientLog: recorded.
+        ("3A000500000000000000", new WorldTeleportRequest(TargetEntityId: 5), Of<WorldTeleportRequest>()),
+        ("580005000000656E5F5553", new SetLocale(Language: "en_US"), Of<SetLocale>()),
+        ("5A009B000000", new ZoneTeleportRequest(PointOfInterestId: 155), Of<ZoneTeleportRequest>()),
+        ("6D0012000000436C69656E745A6F6E6554696D652E6C6F67080000003233353833206D73", new ClientLog(LogFileName: "ClientZoneTime.log", LogMessage: "23583 ms"), Of<ClientLog>()),
+        ("7A00", new ZoneSafeTeleportRequest(), Of<ZoneSafeTeleportRequest>()),
     ];
 
     [TestMethod]
@@ -132,8 +181,7 @@ public sealed class ClientPacketsTests
 
             Assert.IsFalse(read([.. wire, 0], out _), $"{hex} and one byte more");
 
-            // Both numbers. The mount and pet families' packet numbers are one byte.
-            for (var i = 0; i < (wire[0] is 53 or 168 ? 3 : 4); i++)
+            for (var i = 0; i < NumbersSize(wire[0]); i++)
             {
                 var other = (byte[])wire.Clone();
 

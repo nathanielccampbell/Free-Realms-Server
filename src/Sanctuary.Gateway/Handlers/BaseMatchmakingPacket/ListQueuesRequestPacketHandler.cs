@@ -4,6 +4,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Database;
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common;
@@ -27,17 +29,17 @@ public static class ListQueuesRequestPacketHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!ListQueuesRequestPacket.TryDeserialize(data, out var packet))
+        if (!MatchmakingListQueuesRequest.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(ListQueuesRequestPacket));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(MatchmakingListQueuesRequest));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet.", nameof(ListQueuesRequestPacket));
+        _logger.LogTrace("Received {name} packet.", nameof(MatchmakingListQueuesRequest));
 
         var listQueuesResponsePacket = new ListQueuesResponsePacket();
 
-        listQueuesResponsePacket.Guid = packet.Guid;
+        listQueuesResponsePacket.Guid = packet.EntityId;
 
         var queues = new MatchmakingQueueDefinition[]
         {

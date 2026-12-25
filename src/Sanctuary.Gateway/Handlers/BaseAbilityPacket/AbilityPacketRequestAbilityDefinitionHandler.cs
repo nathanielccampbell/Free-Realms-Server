@@ -3,6 +3,8 @@ using System;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
 
@@ -21,9 +23,9 @@ public static class AbilityPacketRequestAbilityDefinitionHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!AbilityPacketRequestAbilityDefinition.TryDeserialize(data, out var abilityPacketRequestAbilityDefinition))
+        if (!AbilityRequestAbilityDefinition.TryRead(data, out var abilityPacketRequestAbilityDefinition))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(AbilityPacketRequestAbilityDefinition));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(AbilityRequestAbilityDefinition));
             return false;
         }
 
