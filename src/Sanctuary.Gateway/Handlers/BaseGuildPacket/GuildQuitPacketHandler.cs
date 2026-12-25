@@ -5,6 +5,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.Helpers;
 using Sanctuary.Database;
 using Sanctuary.Game;
@@ -32,24 +34,24 @@ public static class GuildQuitPacketHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!GuildQuitPacket.TryDeserialize(data, out var packet))
+        if (!GuildQuit.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(GuildQuitPacket));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(GuildQuit));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(GuildQuitPacket), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(GuildQuit), packet);
 
         if (connection.Player.GuildData is null)
             return true;
 
-        if (connection.Player.GuildData.Guid != packet.Guid)
+        if (connection.Player.GuildData.Guid != packet.GuildId)
             return true;
 
         using var dbContext = _dbContextFactory.CreateDbContext();
 
         var characterId = GuidHelper.GetPlayerId(connection.Player.Guid);
-        var guildId = GuidHelper.GetGuildId(packet.Guid);
+        var guildId = GuidHelper.GetGuildId(packet.GuildId);
 
         GuildMemberStatusUpdatePacket? promotedLeaderStatusUpdatePacket = null;
 
@@ -132,7 +134,7 @@ public static class GuildQuitPacketHandler
 
                     promotedLeaderStatusUpdatePacket = new GuildMemberStatusUpdatePacket
                     {
-                        GuildGuid = packet.Guid,
+                        GuildGuid = packet.GuildId,
                         MemberGuid = newLeaderGuid,
                         Name = memberName,
                         Role = GuildRole.Leader.Id,
@@ -155,7 +157,7 @@ public static class GuildQuitPacketHandler
         var guildPlayerStatusUpdatePacket = new GuildPlayerStatusUpdatePacket
         {
             PlayerGuid = connection.Player.Guid,
-            GuildGuid = packet.Guid,
+            GuildGuid = packet.GuildId,
             IsInGuild = false
         };
 
@@ -170,7 +172,7 @@ public static class GuildQuitPacketHandler
 
         var guildMemberStatusUpdatePacket = new GuildMemberStatusUpdatePacket
         {
-            GuildGuid = packet.Guid,
+            GuildGuid = packet.GuildId,
             MemberGuid = connection.Player.Guid,
 
             Type = 3
@@ -183,7 +185,7 @@ public static class GuildQuitPacketHandler
             if (!_zoneManager.TryGetPlayer(member.Guid, out var guildPlayer))
                 continue;
 
-            if (guildPlayer.GuildData is null || guildPlayer.GuildData.Guid != packet.Guid)
+            if (guildPlayer.GuildData is null || guildPlayer.GuildData.Guid != packet.GuildId)
                 continue;
 
             guildPlayer.GuildData.Members.Remove(connection.Player.Guid);

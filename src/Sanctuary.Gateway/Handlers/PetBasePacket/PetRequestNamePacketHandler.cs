@@ -4,6 +4,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.Helpers;
 using Sanctuary.Database;
 using Sanctuary.Game;
@@ -31,13 +33,13 @@ public static class PetRequestNamePacketHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!PetRequestNamePacket.TryDeserialize(data, out var petRequestNamePacket))
+        if (!PetRequestName.TryRead(data, out var petRequestNamePacket))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(PetRequestNamePacket));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(PetRequestName));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(PetRequestNamePacket), petRequestNamePacket);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(PetRequestName), petRequestNamePacket);
 
         // Evergrove: one pet request every PetHelper.RequestIntervalMs, and one that comes sooner waits its turn. A rename
         // saves and is shown to everyone nearby, and its name check scans the whole name filter, so it is spaced too.
@@ -47,7 +49,7 @@ public static class PetRequestNamePacketHandler
         return true;
     }
 
-    private static void Rename(GatewayConnection connection, PetRequestNamePacket petRequestNamePacket)
+    private static void Rename(GatewayConnection connection, PetRequestName petRequestNamePacket)
     {
         var player = connection.Player;
         var pet = player.Pet;

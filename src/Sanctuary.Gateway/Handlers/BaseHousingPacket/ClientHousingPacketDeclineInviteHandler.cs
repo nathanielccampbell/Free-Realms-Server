@@ -3,6 +3,8 @@ using System;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Game.Housing;
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
@@ -24,16 +26,16 @@ public static class ClientHousingPacketDeclineInviteHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!ClientHousingPacketDeclineInvite.TryDeserialize(data, out var packet))
+        if (!HousingDeclineInvite.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(ClientHousingPacketDeclineInvite));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(HousingDeclineInvite));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(ClientHousingPacketDeclineInvite), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(HousingDeclineInvite), packet);
 
         // An invite that has run out has nobody left to tell.
-        _houseManager.DeclineInvite(connection.Player, packet.HouseGuid);
+        _houseManager.DeclineInvite(connection.Player, packet.HouseId);
         return true;
     }
 }

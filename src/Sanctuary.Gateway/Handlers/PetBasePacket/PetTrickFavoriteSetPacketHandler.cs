@@ -5,6 +5,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.Helpers;
 using Sanctuary.Database;
 using Sanctuary.Game.Helpers;
@@ -31,13 +33,13 @@ public static class PetTrickFavoriteSetPacketHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!PetTrickFavoriteSetPacket.TryDeserialize(data, out var petTrickFavoriteSetPacket))
+        if (!PetTrickFavoriteSet.TryRead(data, out var petTrickFavoriteSetPacket))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(PetTrickFavoriteSetPacket));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(PetTrickFavoriteSet));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(PetTrickFavoriteSetPacket), petTrickFavoriteSetPacket);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(PetTrickFavoriteSet), petTrickFavoriteSetPacket);
 
         // Evergrove: one pet request every PetHelper.RequestIntervalMs, as this one queries and saves, and one that comes
         // sooner waits its turn.
@@ -47,9 +49,9 @@ public static class PetTrickFavoriteSetPacketHandler
         return true;
     }
 
-    private static void SetFavoriteTrick(GatewayConnection connection, PetTrickFavoriteSetPacket petTrickFavoriteSetPacket)
+    private static void SetFavoriteTrick(GatewayConnection connection, PetTrickFavoriteSet petTrickFavoriteSetPacket)
     {
-        if (petTrickFavoriteSetPacket.Slot < PetHelper.PetFirstFavoriteTrickSlot || petTrickFavoriteSetPacket.Slot > PetHelper.PetLastFavoriteTrickSlot)
+        if (petTrickFavoriteSetPacket.TrickSlotId < PetHelper.PetFirstFavoriteTrickSlot || petTrickFavoriteSetPacket.TrickSlotId > PetHelper.PetLastFavoriteTrickSlot)
             return;
 
         var petClientInfo = connection.Player.GetPetClientInfo(petTrickFavoriteSetPacket.PetId);
@@ -66,8 +68,13 @@ public static class PetTrickFavoriteSetPacketHandler
         if (!PetHelper.TryGetDbPet(dbContext, characterId, petTrickFavoriteSetPacket.PetId, out var dbPet))
             return;
 
-        PetHelper.SetFavoriteTrick(dbPet, petClientInfo, petTrickFavoriteSetPacket.Slot, petTrickFavoriteSetPacket.TrickId);
+        PetHelper.SetFavoriteTrick(dbPet, petClientInfo, petTrickFavoriteSetPacket.TrickSlotId, petTrickFavoriteSetPacket.TrickId);
         dbContext.SaveChanges();
-        connection.SendTunneled(petTrickFavoriteSetPacket);
+        connection.SendTunneled(new PetTrickFavoriteSetPacket
+        {
+            PetId = petTrickFavoriteSetPacket.PetId,
+            Slot = petTrickFavoriteSetPacket.TrickSlotId,
+            TrickId = petTrickFavoriteSetPacket.TrickId
+        });
     }
 }

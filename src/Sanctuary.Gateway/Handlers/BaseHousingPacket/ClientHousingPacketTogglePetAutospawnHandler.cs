@@ -3,6 +3,8 @@ using System;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Game.Housing;
 using Sanctuary.Game.Zones;
 using Sanctuary.Packet;
@@ -23,13 +25,13 @@ public static class ClientHousingPacketTogglePetAutospawnHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!ClientHousingPacketTogglePetAutospawn.TryDeserialize(data, out var packet))
+        if (!HousingTogglePetAutospawn.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(ClientHousingPacketTogglePetAutospawn));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(HousingTogglePetAutospawn));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(ClientHousingPacketTogglePetAutospawn), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(HousingTogglePetAutospawn), packet);
 
         if (connection.Player.Zone is HousingZone zone)
             zone.Runtime.ToggleSetting(connection.Player, HouseSetting.PetAutospawn);

@@ -3,6 +3,8 @@ using System;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
 
@@ -21,13 +23,13 @@ public static class PetInWaterPacketHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!PetInWaterPacket.TryDeserialize(data, out var petInWaterPacket))
+        if (!PetInWater.TryRead(data, out var petInWaterPacket))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(PetInWaterPacket));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(PetInWater));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(PetInWaterPacket), petInWaterPacket);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(PetInWater), petInWaterPacket);
 
         connection.Player.PlayerPet.QueueAction(() => connection.Player.PlayerPet.SetPetInWater(petInWaterPacket.InWater));
 

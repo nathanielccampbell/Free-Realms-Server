@@ -80,3 +80,109 @@ in Spawn 6
 in SpawnByItemDefinitionId 8
   ItemDefinitionId i32
   Unknown1 bool # 1 byte at 0x10, 0 in the constructor, 1 in the only sender; no code shows what it switches on
+
+family Guild i16 129 i16
+in Create 1
+  GuildName text
+  TemporaryGuildName text
+  Language text
+in Invite 3
+  TargetEntityId u64
+  GuildId u64
+  TargetEntityName text
+in Promote 4
+  TargetEntityId u64
+  GuildId u64
+in Demote 5
+  TargetEntityId u64
+  GuildId u64
+in Remove 6
+  TargetEntityId u64
+  GuildId u64
+in Quit 7
+  GuildId u64
+in InviteAccept 8
+  InviterEntityId u64
+in InviteDecline 9
+  InviterEntityId u64
+in InviteTimeOut 10
+  InviterEntityId u64
+in RenameGuild 13
+  GuildId u64
+  NewName text
+  Language text
+  Unknown1 bool # 1 byte, only 0 or 1; what it flags is not shown in the client code
+in NameRequest 14
+  GuildId u64
+in PaidRenameCheckRequest 16
+  GuildId u64
+  NewName text
+
+family Housing i16 127 i16
+in PlaceFixtureRequest 1
+  ItemId i32 # id of the bag item to place; taken straight from the sender's first argument
+  Unknown1 i32 # 4-byte value taken straight from the sender's argument; always ffffffff in the recordings; the code shows no meaning
+  Unknown2 i32 # 4-byte value taken straight from the sender's argument; always ffffffff in the recordings; the code shows no meaning
+  Unknown3 bool # 1 byte set by the sender (0, or 1 in the other call site); only 0/1 seen, meaning not shown
+in PickupFixture 3
+  FixtureId u64
+in SetEditMode 6
+  EditMode bool
+in LeaveHouse 10
+in ToggleLocked 11
+in ToggleFloraAllowed 12
+in TogglePetAutospawn 13
+in RequestPlayerHouses 14
+  EntityId u64
+  PlayerName text # character name of the player whose houses are listed
+in InvitePlayer 15
+  InvitedEntityId u64
+  Unknown1 u64
+in DeclineInvite 16
+  HouseId u64
+in RequestName 17
+  Name text
+  Unknown1 u8
+in EnterRequest 19
+  HouseId u64
+  Unknown1 i32 # meaning not shown by evidence
+  Unknown2 u8 # meaning not shown by evidence
+in ApplyCustomizationToFixtureGroupAndType 59
+  ItemDefinitionId i32
+  FixtureGroupName text
+  CustomizationType text
+in RemoveCustomizationFromFixtureGroupAndType 60
+  FixtureGroupName text
+  CustomizationType text
+
+family Pet i16 53 u8
+in SummonRecall 4
+  PetId i32
+  Summon bool
+in RequestName 6
+  Name text
+in PerformTrick 7
+  TrickId i32
+in Equip 11
+  Unequip bool
+  EquipmentSlotId i32
+  ItemId i32
+in TrickFavoriteSet 14
+  PetId i32
+  TrickSlotId i32
+  TrickId i32
+in Utility 16
+  Unequip bool
+  PetId i32
+  EquipmentSlotId i32
+  ItemId i32
+in UtilityGroom 18
+  PetId i32
+  Unknown1 i32 # second i32 is not known
+in UtilityFeed 19
+  PetId i32
+  Unknown1 i32 # second i32 is not known
+in UiMode 24
+  Mode i32
+in InWater 28
+  InWater bool

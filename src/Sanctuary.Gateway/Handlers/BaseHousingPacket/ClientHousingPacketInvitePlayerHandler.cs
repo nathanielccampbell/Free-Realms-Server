@@ -3,6 +3,8 @@ using System;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Game.Helpers;
 using Sanctuary.Game.Housing;
 using Sanctuary.Packet;
@@ -25,15 +27,15 @@ public static class ClientHousingPacketInvitePlayerHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!ClientHousingPacketInvitePlayer.TryDeserialize(data, out var packet))
+        if (!HousingInvitePlayer.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(ClientHousingPacketInvitePlayer));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(HousingInvitePlayer));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(ClientHousingPacketInvitePlayer), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(HousingInvitePlayer), packet);
 
-        var result = _houseManager.InviteToHouse(connection.Player, packet.PlayerGuid, out var invitee);
+        var result = _houseManager.InviteToHouse(connection.Player, packet.InvitedEntityId, out var invitee);
 
         // The client has already said "House invite sent to player.", so only a refusal needs a message. An ignored
         // invite stays quiet, as a tell to someone ignoring you does.

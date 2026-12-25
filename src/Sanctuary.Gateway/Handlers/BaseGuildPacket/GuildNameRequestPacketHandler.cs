@@ -5,6 +5,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.Helpers;
 using Sanctuary.Database;
 using Sanctuary.Packet;
@@ -28,19 +30,19 @@ public static class GuildNameRequestPacketHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!GuildNameRequestPacket.TryDeserialize(data, out var packet))
+        if (!GuildNameRequest.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(GuildNameRequestPacket));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(GuildNameRequest));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(GuildNameRequestPacket), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(GuildNameRequest), packet);
 
         // Evergrove: GetGuildId throws on a GUID without the guild prefix, which only a modified client sends.
-        if (!GuidHelper.IsGuildGuid(packet.Guid))
+        if (!GuidHelper.IsGuildGuid(packet.GuildId))
             return true;
 
-        var guildId = GuidHelper.GetGuildId(packet.Guid);
+        var guildId = GuidHelper.GetGuildId(packet.GuildId);
 
         using var dbContext = _dbContextFactory.CreateDbContext();
 
@@ -54,7 +56,7 @@ public static class GuildNameRequestPacketHandler
 
         var guildNameUpdatePacket = new GuildNameUpdatePacket
         {
-            Guid = packet.Guid,
+            Guid = packet.GuildId,
             Name = guildName
         };
 

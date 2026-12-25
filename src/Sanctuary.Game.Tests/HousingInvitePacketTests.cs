@@ -9,97 +9,21 @@ using Sanctuary.Packet.Common;
 
 namespace Sanctuary.Game.Tests;
 
-/// <summary>The house invite and naming packets, against the layouts read from FreeRealms.exe.</summary>
+/// <summary>The house invite packets the server sends, against the layouts read from FreeRealms.exe.</summary>
 [TestClass]
 public sealed class HousingInvitePacketTests
 {
-    private static PacketWriter Header(short subOpCode)
-    {
-        var writer = new PacketWriter();
-        writer.Write(BaseHousingPacket.OpCode);
-        writer.Write(subOpCode);
-        return writer;
-    }
-
     [TestMethod]
     public void SubOpCodes_MatchTheClient()
     {
         // As one list: comparing two constants trips MSTEST0025, which takes it for an assert that can never pass.
         short[] subOpCodes =
         [
-            ClientHousingPacketInvitePlayer.OpCode,
-            ClientHousingPacketDeclineInvite.OpCode,
-            ClientHousingPacketRequestName.OpCode,
             HousingPacketInviteNotification.OpCode,
             HousingPacketDeclineNotification.OpCode
         ];
 
-        CollectionAssert.AreEqual(new short[] { 15, 16, 17, 47, 48 }, subOpCodes);
-    }
-
-    [TestMethod]
-    public void InvitePlayer_ReadsTheGuidAndTheUnusedField()
-    {
-        using var writer = Header(ClientHousingPacketInvitePlayer.OpCode);
-        writer.Write(0x0102030405060708UL);
-        writer.Write(0UL);
-
-        Assert.IsTrue(ClientHousingPacketInvitePlayer.TryDeserialize(writer.Buffer, out var packet));
-        Assert.AreEqual(0x0102030405060708UL, packet.PlayerGuid);
-    }
-
-    [TestMethod]
-    public void InvitePlayer_RefusesAShortPacket()
-    {
-        using var writer = Header(ClientHousingPacketInvitePlayer.OpCode);
-        writer.Write(42UL);
-
-        Assert.IsFalse(ClientHousingPacketInvitePlayer.TryDeserialize(writer.Buffer, out _));
-    }
-
-    [TestMethod]
-    public void DeclineInvite_ReadsTheHouseGuid()
-    {
-        using var writer = Header(ClientHousingPacketDeclineInvite.OpCode);
-        writer.Write(77UL);
-
-        Assert.IsTrue(ClientHousingPacketDeclineInvite.TryDeserialize(writer.Buffer, out var packet));
-        Assert.AreEqual(77UL, packet.HouseGuid);
-    }
-
-    [TestMethod]
-    public void DeclineInvite_RefusesTheInviteSubOpCode()
-    {
-        using var writer = Header(ClientHousingPacketInvitePlayer.OpCode);
-        writer.Write(77UL);
-
-        Assert.IsFalse(ClientHousingPacketDeclineInvite.TryDeserialize(writer.Buffer, out _));
-    }
-
-    [TestMethod]
-    public void RequestName_ReadsTheNameWithOrWithoutTheTrailingByte()
-    {
-        using var withByte = Header(ClientHousingPacketRequestName.OpCode);
-        withByte.Write("Mushroom Manor");
-        withByte.Write((byte)0xCC);
-
-        using var withoutByte = Header(ClientHousingPacketRequestName.OpCode);
-        withoutByte.Write("Mushroom Manor");
-
-        Assert.IsTrue(ClientHousingPacketRequestName.TryDeserialize(withByte.Buffer, out var first));
-        Assert.AreEqual("Mushroom Manor", first.Name);
-        Assert.IsTrue(ClientHousingPacketRequestName.TryDeserialize(withoutByte.Buffer, out var second));
-        Assert.AreEqual("Mushroom Manor", second.Name);
-    }
-
-    [TestMethod]
-    public void RequestName_RefusesMoreThanOneTrailingByte()
-    {
-        using var writer = Header(ClientHousingPacketRequestName.OpCode);
-        writer.Write("Mushroom Manor");
-        writer.Write((short)1);
-
-        Assert.IsFalse(ClientHousingPacketRequestName.TryDeserialize(writer.Buffer, out _));
+        CollectionAssert.AreEqual(new short[] { 47, 48 }, subOpCodes);
     }
 
     [TestMethod]

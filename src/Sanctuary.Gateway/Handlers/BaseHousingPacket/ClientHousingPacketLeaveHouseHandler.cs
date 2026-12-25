@@ -3,6 +3,8 @@ using System;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Game.Helpers;
 using Sanctuary.Game.Housing;
 using Sanctuary.Packet;
@@ -25,13 +27,13 @@ public static class ClientHousingPacketLeaveHouseHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!ClientHousingPacketLeaveHouse.TryDeserialize(data, out _))
+        if (!HousingLeaveHouse.TryRead(data, out _))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(ClientHousingPacketLeaveHouse));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(HousingLeaveHouse));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet.", nameof(ClientHousingPacketLeaveHouse));
+        _logger.LogTrace("Received {name} packet.", nameof(HousingLeaveHouse));
 
         var player = connection.Player;
 

@@ -4,6 +4,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.Helpers;
 using Sanctuary.Database;
 using Sanctuary.Gateway.Helpers;
@@ -28,16 +30,16 @@ public static class GuildPaidRenameCheckRequestPacketHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!GuildPaidRenameCheckRequestPacket.TryDeserialize(data, out var packet))
+        if (!GuildPaidRenameCheckRequest.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(GuildPaidRenameCheckRequestPacket));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(GuildPaidRenameCheckRequest));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(GuildPaidRenameCheckRequestPacket), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(GuildPaidRenameCheckRequest), packet);
 
-        var guildName = GuildHelper.NormalizeName(packet.Name);
-        var guildGuid = ResolveGuildGuid(connection, packet.Guid);
+        var guildName = GuildHelper.NormalizeName(packet.NewName);
+        var guildGuid = ResolveGuildGuid(connection, packet.GuildId);
         var result = 5;
         int? role = null;
 
@@ -76,7 +78,7 @@ public static class GuildPaidRenameCheckRequestPacketHandler
 
         _logger.LogTrace(
             "Guild paid rename check result. PacketGuildGuid: {packetGuildGuid}, GuildGuid: {guildGuid}, CharacterId: {characterId}, Role: {role}, Name: \"{name}\", Result: {result}",
-            packet.Guid,
+            packet.GuildId,
             guildGuid,
             GuidHelper.GetPlayerId(connection.Player.Guid),
             role,

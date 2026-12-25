@@ -3,6 +3,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.IO;
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
@@ -31,19 +33,19 @@ public static class BaseGuildPacketHandler
 
         return opCode switch
         {
-            GuildCreatePacket.OpCode => GuildCreatePacketHandler.HandlePacket(connection, reader.Span),
-            GuildInvitePacket.OpCode => GuildInvitePacketHandler.HandlePacket(connection, reader.Span),
-            GuildPromotePacket.OpCode => GuildPromotePacketHandler.HandlePacket(connection, reader.Span),
-            GuildDemotePacket.OpCode => GuildDemotePacketHandler.HandlePacket(connection, reader.Span),
-            GuildRemovePacket.OpCode => GuildRemovePacketHandler.HandlePacket(connection, reader.Span),
-            GuildQuitPacket.OpCode => GuildQuitPacketHandler.HandlePacket(connection, reader.Span),
-            GuildInviteAcceptPacket.OpCode => GuildInviteAcceptPacketHandler.HandlePacket(connection, reader.Span),
-            GuildInviteDeclinePacket.OpCode => GuildInviteDeclinePacketHandler.HandlePacket(connection, reader.Span),
-            GuildInviteTimeOutPacket.OpCode => GuildInviteTimeOutPacketHandler.HandlePacket(connection, reader.Span),
-            GuildNameRequestPacket.OpCode => GuildNameRequestPacketHandler.HandlePacket(connection, reader.Span),
+            GuildCreate.PacketNumber => GuildCreatePacketHandler.HandlePacket(connection, reader.Span),
+            GuildInvite.PacketNumber => GuildInvitePacketHandler.HandlePacket(connection, reader.Span),
+            GuildPromote.PacketNumber => GuildPromotePacketHandler.HandlePacket(connection, reader.Span),
+            GuildDemote.PacketNumber => GuildDemotePacketHandler.HandlePacket(connection, reader.Span),
+            GuildRemove.PacketNumber => GuildRemovePacketHandler.HandlePacket(connection, reader.Span),
+            GuildQuit.PacketNumber => GuildQuitPacketHandler.HandlePacket(connection, reader.Span),
+            GuildInviteAccept.PacketNumber => GuildInviteAcceptPacketHandler.HandlePacket(connection, reader.Span),
+            GuildInviteDecline.PacketNumber => GuildInviteDeclinePacketHandler.HandlePacket(connection, reader.Span),
+            GuildInviteTimeOut.PacketNumber => GuildInviteTimeOutPacketHandler.HandlePacket(connection, reader.Span),
+            GuildNameRequest.PacketNumber => GuildNameRequestPacketHandler.HandlePacket(connection, reader.Span),
             GuildMemberLocationRequest.OpCode => GuildMemberLocationRequestHandler.HandlePacket(connection),
-            GuildRenameGuildPacket.OpCode => GuildRenameGuildPacketHandler.HandlePacket(connection, reader.Span),
-            GuildPaidRenameCheckRequestPacket.OpCode => GuildPaidRenameCheckRequestPacketHandler.HandlePacket(connection, reader.Span),
+            GuildRenameGuild.PacketNumber => GuildRenameGuildPacketHandler.HandlePacket(connection, reader.Span),
+            GuildPaidRenameCheckRequest.PacketNumber => GuildPaidRenameCheckRequestPacketHandler.HandlePacket(connection, reader.Span),
             _ => false
         };
     }

@@ -3,6 +3,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Game.Helpers;
 using Sanctuary.Game.Housing;
 using Sanctuary.Packet;
@@ -26,16 +28,16 @@ public static class ClientHousingPacketEnterRequestHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!ClientHousingPacketEnterRequest.TryDeserialize(data, out var packet))
+        if (!HousingEnterRequest.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(ClientHousingPacketEnterRequest));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(HousingEnterRequest));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(ClientHousingPacketEnterRequest), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(HousingEnterRequest), packet);
 
         var player = connection.Player;
-        var houseGuid = packet.HouseGuid;
+        var houseGuid = packet.HouseId;
 
         // A move to another zone: one that comes too soon after the last waits for its turn (ZoneTeleports), and the
         // client waits for it.

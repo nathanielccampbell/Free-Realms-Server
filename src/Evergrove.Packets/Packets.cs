@@ -1065,3 +1065,1367 @@ public sealed record MountSpawnByItemDefinitionId(int ItemDefinitionId, bool Unk
         return true;
     }
 }
+
+public sealed record GuildCreate(string GuildName, string TemporaryGuildName, string Language) : IClientPacket<GuildCreate>
+{
+    public const short FamilyNumber = 129;
+
+    public const short PacketNumber = 1;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out GuildCreate? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Text(out string guildName))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Text(out string temporaryGuildName))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Text(out string language))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new GuildCreate(guildName, temporaryGuildName, language);
+        return true;
+    }
+}
+
+public sealed record GuildInvite(ulong TargetEntityId, ulong GuildId, string TargetEntityName) : IClientPacket<GuildInvite>
+{
+    public const short FamilyNumber = 129;
+
+    public const short PacketNumber = 3;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out GuildInvite? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U64(out ulong targetEntityId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U64(out ulong guildId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Text(out string targetEntityName))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new GuildInvite(targetEntityId, guildId, targetEntityName);
+        return true;
+    }
+}
+
+public sealed record GuildPromote(ulong TargetEntityId, ulong GuildId) : IClientPacket<GuildPromote>
+{
+    public const short FamilyNumber = 129;
+
+    public const short PacketNumber = 4;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out GuildPromote? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U64(out ulong targetEntityId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U64(out ulong guildId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new GuildPromote(targetEntityId, guildId);
+        return true;
+    }
+}
+
+public sealed record GuildDemote(ulong TargetEntityId, ulong GuildId) : IClientPacket<GuildDemote>
+{
+    public const short FamilyNumber = 129;
+
+    public const short PacketNumber = 5;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out GuildDemote? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U64(out ulong targetEntityId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U64(out ulong guildId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new GuildDemote(targetEntityId, guildId);
+        return true;
+    }
+}
+
+public sealed record GuildRemove(ulong TargetEntityId, ulong GuildId) : IClientPacket<GuildRemove>
+{
+    public const short FamilyNumber = 129;
+
+    public const short PacketNumber = 6;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out GuildRemove? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U64(out ulong targetEntityId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U64(out ulong guildId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new GuildRemove(targetEntityId, guildId);
+        return true;
+    }
+}
+
+public sealed record GuildQuit(ulong GuildId) : IClientPacket<GuildQuit>
+{
+    public const short FamilyNumber = 129;
+
+    public const short PacketNumber = 7;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out GuildQuit? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U64(out ulong guildId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new GuildQuit(guildId);
+        return true;
+    }
+}
+
+public sealed record GuildInviteAccept(ulong InviterEntityId) : IClientPacket<GuildInviteAccept>
+{
+    public const short FamilyNumber = 129;
+
+    public const short PacketNumber = 8;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out GuildInviteAccept? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U64(out ulong inviterEntityId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new GuildInviteAccept(inviterEntityId);
+        return true;
+    }
+}
+
+public sealed record GuildInviteDecline(ulong InviterEntityId) : IClientPacket<GuildInviteDecline>
+{
+    public const short FamilyNumber = 129;
+
+    public const short PacketNumber = 9;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out GuildInviteDecline? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U64(out ulong inviterEntityId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new GuildInviteDecline(inviterEntityId);
+        return true;
+    }
+}
+
+public sealed record GuildInviteTimeOut(ulong InviterEntityId) : IClientPacket<GuildInviteTimeOut>
+{
+    public const short FamilyNumber = 129;
+
+    public const short PacketNumber = 10;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out GuildInviteTimeOut? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U64(out ulong inviterEntityId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new GuildInviteTimeOut(inviterEntityId);
+        return true;
+    }
+}
+
+public sealed record GuildRenameGuild(ulong GuildId, string NewName, string Language, bool Unknown1) : IClientPacket<GuildRenameGuild>
+{
+    public const short FamilyNumber = 129;
+
+    public const short PacketNumber = 13;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out GuildRenameGuild? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U64(out ulong guildId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Text(out string newName))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Text(out string language))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Bool(out bool unknown1))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new GuildRenameGuild(guildId, newName, language, unknown1);
+        return true;
+    }
+}
+
+public sealed record GuildNameRequest(ulong GuildId) : IClientPacket<GuildNameRequest>
+{
+    public const short FamilyNumber = 129;
+
+    public const short PacketNumber = 14;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out GuildNameRequest? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U64(out ulong guildId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new GuildNameRequest(guildId);
+        return true;
+    }
+}
+
+public sealed record GuildPaidRenameCheckRequest(ulong GuildId, string NewName) : IClientPacket<GuildPaidRenameCheckRequest>
+{
+    public const short FamilyNumber = 129;
+
+    public const short PacketNumber = 16;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out GuildPaidRenameCheckRequest? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U64(out ulong guildId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Text(out string newName))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new GuildPaidRenameCheckRequest(guildId, newName);
+        return true;
+    }
+}
+
+public sealed record HousingPlaceFixtureRequest(int ItemId, int Unknown1, int Unknown2, bool Unknown3) : IClientPacket<HousingPlaceFixtureRequest>
+{
+    public const short FamilyNumber = 127;
+
+    public const short PacketNumber = 1;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out HousingPlaceFixtureRequest? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int itemId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int unknown1))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int unknown2))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Bool(out bool unknown3))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new HousingPlaceFixtureRequest(itemId, unknown1, unknown2, unknown3);
+        return true;
+    }
+}
+
+public sealed record HousingPickupFixture(ulong FixtureId) : IClientPacket<HousingPickupFixture>
+{
+    public const short FamilyNumber = 127;
+
+    public const short PacketNumber = 3;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out HousingPickupFixture? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U64(out ulong fixtureId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new HousingPickupFixture(fixtureId);
+        return true;
+    }
+}
+
+public sealed record HousingSetEditMode(bool EditMode) : IClientPacket<HousingSetEditMode>
+{
+    public const short FamilyNumber = 127;
+
+    public const short PacketNumber = 6;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out HousingSetEditMode? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Bool(out bool editMode))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new HousingSetEditMode(editMode);
+        return true;
+    }
+}
+
+public sealed record HousingLeaveHouse : IClientPacket<HousingLeaveHouse>
+{
+    public const short FamilyNumber = 127;
+
+    public const short PacketNumber = 10;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out HousingLeaveHouse? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new HousingLeaveHouse();
+        return true;
+    }
+}
+
+public sealed record HousingToggleLocked : IClientPacket<HousingToggleLocked>
+{
+    public const short FamilyNumber = 127;
+
+    public const short PacketNumber = 11;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out HousingToggleLocked? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new HousingToggleLocked();
+        return true;
+    }
+}
+
+public sealed record HousingToggleFloraAllowed : IClientPacket<HousingToggleFloraAllowed>
+{
+    public const short FamilyNumber = 127;
+
+    public const short PacketNumber = 12;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out HousingToggleFloraAllowed? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new HousingToggleFloraAllowed();
+        return true;
+    }
+}
+
+public sealed record HousingTogglePetAutospawn : IClientPacket<HousingTogglePetAutospawn>
+{
+    public const short FamilyNumber = 127;
+
+    public const short PacketNumber = 13;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out HousingTogglePetAutospawn? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new HousingTogglePetAutospawn();
+        return true;
+    }
+}
+
+public sealed record HousingRequestPlayerHouses(ulong EntityId, string PlayerName) : IClientPacket<HousingRequestPlayerHouses>
+{
+    public const short FamilyNumber = 127;
+
+    public const short PacketNumber = 14;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out HousingRequestPlayerHouses? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U64(out ulong entityId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Text(out string playerName))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new HousingRequestPlayerHouses(entityId, playerName);
+        return true;
+    }
+}
+
+public sealed record HousingInvitePlayer(ulong InvitedEntityId, ulong Unknown1) : IClientPacket<HousingInvitePlayer>
+{
+    public const short FamilyNumber = 127;
+
+    public const short PacketNumber = 15;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out HousingInvitePlayer? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U64(out ulong invitedEntityId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U64(out ulong unknown1))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new HousingInvitePlayer(invitedEntityId, unknown1);
+        return true;
+    }
+}
+
+public sealed record HousingDeclineInvite(ulong HouseId) : IClientPacket<HousingDeclineInvite>
+{
+    public const short FamilyNumber = 127;
+
+    public const short PacketNumber = 16;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out HousingDeclineInvite? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U64(out ulong houseId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new HousingDeclineInvite(houseId);
+        return true;
+    }
+}
+
+public sealed record HousingRequestName(string Name, byte Unknown1) : IClientPacket<HousingRequestName>
+{
+    public const short FamilyNumber = 127;
+
+    public const short PacketNumber = 17;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out HousingRequestName? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Text(out string name))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U8(out byte unknown1))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new HousingRequestName(name, unknown1);
+        return true;
+    }
+}
+
+public sealed record HousingEnterRequest(ulong HouseId, int Unknown1, byte Unknown2) : IClientPacket<HousingEnterRequest>
+{
+    public const short FamilyNumber = 127;
+
+    public const short PacketNumber = 19;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out HousingEnterRequest? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U64(out ulong houseId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int unknown1))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U8(out byte unknown2))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new HousingEnterRequest(houseId, unknown1, unknown2);
+        return true;
+    }
+}
+
+public sealed record HousingApplyCustomizationToFixtureGroupAndType(int ItemDefinitionId, string FixtureGroupName, string CustomizationType) : IClientPacket<HousingApplyCustomizationToFixtureGroupAndType>
+{
+    public const short FamilyNumber = 127;
+
+    public const short PacketNumber = 59;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out HousingApplyCustomizationToFixtureGroupAndType? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int itemDefinitionId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Text(out string fixtureGroupName))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Text(out string customizationType))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new HousingApplyCustomizationToFixtureGroupAndType(itemDefinitionId, fixtureGroupName, customizationType);
+        return true;
+    }
+}
+
+public sealed record HousingRemoveCustomizationFromFixtureGroupAndType(string FixtureGroupName, string CustomizationType) : IClientPacket<HousingRemoveCustomizationFromFixtureGroupAndType>
+{
+    public const short FamilyNumber = 127;
+
+    public const short PacketNumber = 60;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out HousingRemoveCustomizationFromFixtureGroupAndType? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Text(out string fixtureGroupName))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Text(out string customizationType))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new HousingRemoveCustomizationFromFixtureGroupAndType(fixtureGroupName, customizationType);
+        return true;
+    }
+}
+
+public sealed record PetSummonRecall(int PetId, bool Summon) : IClientPacket<PetSummonRecall>
+{
+    public const short FamilyNumber = 53;
+
+    public const byte PacketNumber = 4;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out PetSummonRecall? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U8(out byte packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int petId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Bool(out bool summon))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new PetSummonRecall(petId, summon);
+        return true;
+    }
+}
+
+public sealed record PetRequestName(string Name) : IClientPacket<PetRequestName>
+{
+    public const short FamilyNumber = 53;
+
+    public const byte PacketNumber = 6;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out PetRequestName? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U8(out byte packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Text(out string name))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new PetRequestName(name);
+        return true;
+    }
+}
+
+public sealed record PetPerformTrick(int TrickId) : IClientPacket<PetPerformTrick>
+{
+    public const short FamilyNumber = 53;
+
+    public const byte PacketNumber = 7;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out PetPerformTrick? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U8(out byte packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int trickId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new PetPerformTrick(trickId);
+        return true;
+    }
+}
+
+public sealed record PetEquip(bool Unequip, int EquipmentSlotId, int ItemId) : IClientPacket<PetEquip>
+{
+    public const short FamilyNumber = 53;
+
+    public const byte PacketNumber = 11;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out PetEquip? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U8(out byte packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Bool(out bool unequip))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int equipmentSlotId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int itemId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new PetEquip(unequip, equipmentSlotId, itemId);
+        return true;
+    }
+}
+
+public sealed record PetTrickFavoriteSet(int PetId, int TrickSlotId, int TrickId) : IClientPacket<PetTrickFavoriteSet>
+{
+    public const short FamilyNumber = 53;
+
+    public const byte PacketNumber = 14;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out PetTrickFavoriteSet? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U8(out byte packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int petId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int trickSlotId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int trickId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new PetTrickFavoriteSet(petId, trickSlotId, trickId);
+        return true;
+    }
+}
+
+public sealed record PetUtility(bool Unequip, int PetId, int EquipmentSlotId, int ItemId) : IClientPacket<PetUtility>
+{
+    public const short FamilyNumber = 53;
+
+    public const byte PacketNumber = 16;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out PetUtility? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U8(out byte packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Bool(out bool unequip))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int petId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int equipmentSlotId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int itemId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new PetUtility(unequip, petId, equipmentSlotId, itemId);
+        return true;
+    }
+}
+
+public sealed record PetUtilityGroom(int PetId, int Unknown1) : IClientPacket<PetUtilityGroom>
+{
+    public const short FamilyNumber = 53;
+
+    public const byte PacketNumber = 18;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out PetUtilityGroom? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U8(out byte packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int petId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int unknown1))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new PetUtilityGroom(petId, unknown1);
+        return true;
+    }
+}
+
+public sealed record PetUtilityFeed(int PetId, int Unknown1) : IClientPacket<PetUtilityFeed>
+{
+    public const short FamilyNumber = 53;
+
+    public const byte PacketNumber = 19;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out PetUtilityFeed? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U8(out byte packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int petId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int unknown1))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new PetUtilityFeed(petId, unknown1);
+        return true;
+    }
+}
+
+public sealed record PetUiMode(int Mode) : IClientPacket<PetUiMode>
+{
+    public const short FamilyNumber = 53;
+
+    public const byte PacketNumber = 24;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out PetUiMode? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U8(out byte packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int mode))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new PetUiMode(mode);
+        return true;
+    }
+}
+
+public sealed record PetInWater(bool InWater) : IClientPacket<PetInWater>
+{
+    public const short FamilyNumber = 53;
+
+    public const byte PacketNumber = 28;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out PetInWater? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U8(out byte packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Bool(out bool inWater))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new PetInWater(inWater);
+        return true;
+    }
+}

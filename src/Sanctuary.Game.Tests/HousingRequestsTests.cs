@@ -4,6 +4,8 @@ using System.Text;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.Helpers;
 using Sanctuary.Core.IO;
 using Sanctuary.Database.Entities;
@@ -35,31 +37,6 @@ public sealed class HousingRequestsTests
         return writer.Buffer;
     }
 
-    [TestMethod]
-    public void RequestPlayerHouses_EmptyForm_RoundTrips()
-    {
-        var wire = new ClientHousingPacketRequestPlayerHouses().Serialize();
-
-        CollectionAssert.AreEqual(new byte[] { 0x7F, 0x00, 0x0E, 0x00 }, wire);
-        Assert.IsTrue(ClientHousingPacketRequestPlayerHouses.TryDeserialize(wire, out var packet));
-        Assert.IsFalse(packet.IsTargeted);
-    }
-
-    [TestMethod]
-    public void RequestPlayerHouses_TargetedForm_RoundTrips()
-    {
-        var wire = new ClientHousingPacketRequestPlayerHouses
-        {
-            PlayerGuid = GuidHelper.GetPlayerGuid(OwnerId),
-            PlayerName = "Nate"
-        }.Serialize();
-
-        Assert.IsTrue(ClientHousingPacketRequestPlayerHouses.TryDeserialize(wire, out var packet));
-        Assert.IsTrue(packet.IsTargeted);
-        Assert.AreEqual(GuidHelper.GetPlayerGuid(OwnerId), packet.PlayerGuid);
-        Assert.AreEqual("Nate", packet.PlayerName);
-    }
-
     /// <summary>
     /// The request as the live client sent it in 2014 (<c>p12.pcap</c> in the archived OpenSourceFreeRealms repository).
     /// </summary>
@@ -68,37 +45,9 @@ public sealed class HousingRequestsTests
     {
         var wire = Convert.FromHexString("7F000E003132FA7576AA524B090000004D65676E657369756D");
 
-        Assert.IsTrue(ClientHousingPacketRequestPlayerHouses.TryDeserialize(wire, out var packet));
-        Assert.AreEqual(0x4B52AA7675FA3231UL, packet.PlayerGuid);
+        Assert.IsTrue(HousingRequestPlayerHouses.TryRead(wire, out var packet));
+        Assert.AreEqual(0x4B52AA7675FA3231UL, packet.EntityId);
         Assert.AreEqual("Megnesium", packet.PlayerName);
-    }
-
-    [TestMethod]
-    public void RequestPlayerHouses_RefusesOtherShapes()
-    {
-        var guidOnly = Wire(w =>
-        {
-            w.Write(BaseHousingPacket.OpCode);
-            w.Write(ClientHousingPacketRequestPlayerHouses.OpCode);
-            w.Write(GuidHelper.GetPlayerGuid(OwnerId));
-        });
-        var trailing = Wire(w =>
-        {
-            w.Write(BaseHousingPacket.OpCode);
-            w.Write(ClientHousingPacketRequestPlayerHouses.OpCode);
-            w.Write(GuidHelper.GetPlayerGuid(OwnerId));
-            w.Write("Nate");
-            w.Write((byte)0);
-        });
-        var otherSubOpCode = Wire(w =>
-        {
-            w.Write(BaseHousingPacket.OpCode);
-            w.Write(ClientHousingPacketEnterRequest.OpCode);
-        });
-
-        Assert.IsFalse(ClientHousingPacketRequestPlayerHouses.TryDeserialize(guidOnly, out _));
-        Assert.IsFalse(ClientHousingPacketRequestPlayerHouses.TryDeserialize(trailing, out _));
-        Assert.IsFalse(ClientHousingPacketRequestPlayerHouses.TryDeserialize(otherSubOpCode, out _));
     }
 
     private static DbHouse House(ulong id, bool published = true, bool locked = false, bool membersOnly = false) => new()

@@ -6,6 +6,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.Helpers;
 using Sanctuary.Database;
 using Sanctuary.Database.Entities;
@@ -36,18 +38,18 @@ public static class GuildInviteAcceptPacketHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!GuildInviteAcceptPacket.TryDeserialize(data, out var packet))
+        if (!GuildInviteAccept.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(GuildInviteAcceptPacket));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(GuildInviteAccept));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(GuildInviteAcceptPacket), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(GuildInviteAccept), packet);
 
-        if (!connection.Player.IncomingGuildInvites.TryRemove(packet.PlayerGuid))
+        if (!connection.Player.IncomingGuildInvites.TryRemove(packet.InviterEntityId))
             return true;
 
-        if (!_zoneManager.TryGetPlayer(packet.PlayerGuid, out var player))
+        if (!_zoneManager.TryGetPlayer(packet.InviterEntityId, out var player))
             return true;
 
         if (player.GuildData is null)

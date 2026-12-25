@@ -3,6 +3,8 @@ using System;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Game.Housing;
 using Sanctuary.Game.Zones;
 using Sanctuary.Packet;
@@ -23,13 +25,13 @@ public static class ClientHousingPacketToggleFloraAllowedHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!ClientHousingPacketToggleFloraAllowed.TryDeserialize(data, out var packet))
+        if (!HousingToggleFloraAllowed.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(ClientHousingPacketToggleFloraAllowed));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(HousingToggleFloraAllowed));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(ClientHousingPacketToggleFloraAllowed), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(HousingToggleFloraAllowed), packet);
 
         if (connection.Player.Zone is HousingZone zone)
             zone.Runtime.ToggleSetting(connection.Player, HouseSetting.FloraAllowed);

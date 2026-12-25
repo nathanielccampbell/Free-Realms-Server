@@ -17,7 +17,8 @@ python tools/packetgen/packetgen.py src/Evergrove.Packets/packets.txt src/Evergr
 
 ## Done so far
 
-What the game client sends to the server: inventory (42), commands (26, all but the chat bubble colour) and mounts (168).
+What the game client sends to the server: inventory (42), commands (26, all but the chat bubble colour), mounts (168),
+guilds (129), and most of housing (127) and pets (53).
 
 ## How this code is written
 

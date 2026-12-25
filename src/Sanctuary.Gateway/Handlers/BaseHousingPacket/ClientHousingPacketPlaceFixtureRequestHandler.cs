@@ -3,9 +3,9 @@ using System;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-using Sanctuary.Core.IO;
+using Evergrove.Packets;
+
 using Sanctuary.Game.Zones;
-using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
 
 namespace Sanctuary.Gateway.Handlers;
@@ -23,55 +23,17 @@ public static class ClientHousingPacketPlaceFixtureRequestHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (TryDeserializeCompact(data, out var itemRecordId))
+        if (!HousingPlaceFixtureRequest.TryRead(data, out var packet))
         {
-            if (connection.Player.Zone is HousingZone compactZone)
-                compactZone.Runtime.BeginPlacement(connection.Player, itemRecordId);
-
-            return true;
-        }
-
-        if (!ClientHousingPacketPlaceFixtureRequest.TryDeserialize(data, out var packet))
-        {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(ClientHousingPacketPlaceFixtureRequest));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(HousingPlaceFixtureRequest));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(ClientHousingPacketPlaceFixtureRequest), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(HousingPlaceFixtureRequest), packet);
 
         if (connection.Player.Zone is HousingZone zone)
-        {
-            zone.Runtime.PlaceFixtureRequest(
-                connection.Player,
-                packet.ItemDefinitionId,
-                packet.Position,
-                packet.Rotation,
-                packet.Scale);
-        }
+            zone.Runtime.BeginPlacement(connection.Player, packet.ItemId);
 
         return true;
-    }
-
-    private static bool TryDeserializeCompact(ReadOnlySpan<byte> data, out int itemRecordId)
-    {
-        itemRecordId = 0;
-        var reader = new PacketReader(data);
-
-        if (!reader.TryRead(out short baseOpCode) || baseOpCode != BaseHousingPacket.OpCode)
-            return false;
-
-        if (!reader.TryRead(out short subOpCode) || subOpCode != ClientHousingPacketPlaceFixtureRequest.OpCode)
-            return false;
-
-        if (!reader.TryRead(out itemRecordId))
-            return false;
-
-        if (!reader.TryRead(out ulong _))
-            return false;
-
-        if (!reader.TryRead(out bool _))
-            return false;
-
-        return reader.RemainingLength == 0;
     }
 }

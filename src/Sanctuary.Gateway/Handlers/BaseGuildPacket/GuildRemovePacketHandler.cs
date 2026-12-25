@@ -5,6 +5,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.Helpers;
 using Sanctuary.Database;
 using Sanctuary.Game;
@@ -32,20 +34,20 @@ public static class GuildRemovePacketHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!GuildRemovePacket.TryDeserialize(data, out var packet))
+        if (!GuildRemove.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(GuildRemovePacket));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(GuildRemove));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(GuildRemovePacket), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(GuildRemove), packet);
 
-        if (connection.Player.GuildData is null || connection.Player.GuildData.Guid != packet.GuildGuid)
+        if (connection.Player.GuildData is null || connection.Player.GuildData.Guid != packet.GuildId)
             return true;
 
         var removerId = GuidHelper.GetPlayerId(connection.Player.Guid);
-        var targetId = GuidHelper.GetPlayerId(packet.PlayerGuid);
-        var guildId = GuidHelper.GetGuildId(packet.GuildGuid);
+        var targetId = GuidHelper.GetPlayerId(packet.TargetEntityId);
+        var guildId = GuidHelper.GetGuildId(packet.GuildId);
 
         using var dbContext = _dbContextFactory.CreateDbContext();
 
@@ -95,8 +97,8 @@ public static class GuildRemovePacketHandler
 
         var guildMemberStatusUpdatePacket = new GuildMemberStatusUpdatePacket
         {
-            GuildGuid = packet.GuildGuid,
-            MemberGuid = packet.PlayerGuid,
+            GuildGuid = packet.GuildId,
+            MemberGuid = packet.TargetEntityId,
             Type = 2
         };
 
@@ -105,20 +107,20 @@ public static class GuildRemovePacketHandler
             if (!_zoneManager.TryGetPlayer(member.Guid, out var guildPlayer))
                 continue;
 
-            if (guildPlayer.GuildData is null || guildPlayer.GuildData.Guid != packet.GuildGuid)
+            if (guildPlayer.GuildData is null || guildPlayer.GuildData.Guid != packet.GuildId)
                 continue;
 
-            guildPlayer.GuildData.Members.Remove(packet.PlayerGuid);
+            guildPlayer.GuildData.Members.Remove(packet.TargetEntityId);
 
-            if (guildPlayer.Guid == packet.PlayerGuid)
+            if (guildPlayer.Guid == packet.TargetEntityId)
                 continue;
 
             guildPlayer.SendTunneled(guildMemberStatusUpdatePacket);
         }
 
-        connection.Player.GuildData.Members.Remove(packet.PlayerGuid);
+        connection.Player.GuildData.Members.Remove(packet.TargetEntityId);
 
-        if (!_zoneManager.TryGetPlayer(packet.PlayerGuid, out var player))
+        if (!_zoneManager.TryGetPlayer(packet.TargetEntityId, out var player))
             return true;
 
         var guildCanCreateGuildPacket = new GuildCanCreateGuildPacket
@@ -130,8 +132,8 @@ public static class GuildRemovePacketHandler
 
         var guildPlayerStatusUpdatePacket = new GuildPlayerStatusUpdatePacket
         {
-            PlayerGuid = packet.PlayerGuid,
-            GuildGuid = packet.GuildGuid,
+            PlayerGuid = packet.TargetEntityId,
+            GuildGuid = packet.GuildId,
             IsInGuild = false
         };
 

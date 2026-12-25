@@ -3,6 +3,8 @@ using System;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
 
@@ -23,15 +25,15 @@ public static class PetUiModePacketHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!PetUiModePacket.TryDeserialize(data, out var petUiModePacket))
+        if (!PetUiMode.TryRead(data, out var petUiModePacket))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(PetUiModePacket));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(PetUiMode));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(PetUiModePacket), petUiModePacket);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(PetUiMode), petUiModePacket);
 
-        connection.Player.PlayerPet.QueueAction(() => connection.Player.PlayerPet.SetPetUiMode(petUiModePacket.Active != PetUiModeInactive));
+        connection.Player.PlayerPet.QueueAction(() => connection.Player.PlayerPet.SetPetUiMode(petUiModePacket.Mode != PetUiModeInactive));
 
         return true;
     }

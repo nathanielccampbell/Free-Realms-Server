@@ -5,6 +5,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.Helpers;
 using Sanctuary.Database;
 using Sanctuary.Game;
@@ -32,20 +34,20 @@ public static class GuildPromotePacketHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!GuildPromotePacket.TryDeserialize(data, out var packet))
+        if (!GuildPromote.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(GuildPromotePacket));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(GuildPromote));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(GuildPromotePacket), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(GuildPromote), packet);
 
-        if (connection.Player.GuildData is null || connection.Player.GuildData.Guid != packet.GuildGuid)
+        if (connection.Player.GuildData is null || connection.Player.GuildData.Guid != packet.GuildId)
             return true;
 
         var promoterId = GuidHelper.GetPlayerId(connection.Player.Guid);
-        var targetId = GuidHelper.GetPlayerId(packet.PlayerGuid);
-        var guildId = GuidHelper.GetGuildId(packet.GuildGuid);
+        var targetId = GuidHelper.GetPlayerId(packet.TargetEntityId);
+        var guildId = GuidHelper.GetGuildId(packet.GuildId);
 
         using var dbContext = _dbContextFactory.CreateDbContext();
 
@@ -103,7 +105,7 @@ public static class GuildPromotePacketHandler
             LastName = targetGuildMember.Character.LastName ?? string.Empty
         };
 
-        var online = _zoneManager.TryGetPlayer(packet.PlayerGuid, out var targetPlayer);
+        var online = _zoneManager.TryGetPlayer(packet.TargetEntityId, out var targetPlayer);
         var worldId = 0;
         var profileId = 0;
         var profileRank = 0;
@@ -115,14 +117,14 @@ public static class GuildPromotePacketHandler
             profileId = targetPlayer.ActiveProfileId;
             profileRank = targetPlayer.ActiveProfile.Rank;
 
-            if (targetPlayer.GuildData?.Members.TryGetValue(packet.PlayerGuid, out var targetOnlineMember) == true)
+            if (targetPlayer.GuildData?.Members.TryGetValue(packet.TargetEntityId, out var targetOnlineMember) == true)
                 targetOnlineMember.Role = targetGuildMember.Role;
         }
 
         var guildMemberStatusUpdatePacket = new GuildMemberStatusUpdatePacket
         {
-            GuildGuid = packet.GuildGuid,
-            MemberGuid = packet.PlayerGuid,
+            GuildGuid = packet.GuildId,
+            MemberGuid = packet.TargetEntityId,
             Name = memberName,
             Role = targetGuildMember.Role,
             Online = online,
@@ -137,10 +139,10 @@ public static class GuildPromotePacketHandler
             if (!_zoneManager.TryGetPlayer(member.Guid, out var guildPlayer))
                 continue;
 
-            if (guildPlayer.GuildData is null || guildPlayer.GuildData.Guid != packet.GuildGuid)
+            if (guildPlayer.GuildData is null || guildPlayer.GuildData.Guid != packet.GuildId)
                 continue;
 
-            if (guildPlayer.GuildData.Members.TryGetValue(packet.PlayerGuid, out var visibleMember))
+            if (guildPlayer.GuildData.Members.TryGetValue(packet.TargetEntityId, out var visibleMember))
                 visibleMember.Role = targetGuildMember.Role;
 
             guildPlayer.SendTunneled(guildMemberStatusUpdatePacket);
