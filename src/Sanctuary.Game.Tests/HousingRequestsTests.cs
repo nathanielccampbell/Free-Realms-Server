@@ -108,7 +108,7 @@ public sealed class HousingRequestsTests
     ];
 
     /// <summary>
-    /// Upstream OSFR reads opcode 142 as a list of (hash, name, value) metrics. The playtest capture's head fits it: a
+    /// Packet 142 is a list of (hash, name, value) counters. The playtest capture's head fits it: a
     /// count of 7, then the first metric's hash and name. One whole metric reads back field by field.
     /// </summary>
     [TestMethod]
@@ -121,35 +121,14 @@ public sealed class HousingRequestsTests
             .. BitConverter.GetBytes(5)
         ];
 
-        Assert.IsTrue(PacketClientLuaMetrics.TryDeserialize(wire, out var packet));
-        Assert.AreEqual(1, packet.Metrics.Count);
-        Assert.AreEqual(0x3E821D71u, packet.Metrics[0].Hash);
-        Assert.AreEqual("HousingRating_BrowserShown", packet.Metrics[0].Name);
-        Assert.AreEqual(5, packet.Metrics[0].Value);
+        Assert.IsTrue(ScriptCounters.TryRead(wire, out var packet));
+        Assert.AreEqual(new ScriptCounter(0x3E821D71, "HousingRating_BrowserShown", 5), packet.Counters.Single());
 
         // The captured packet says seven metrics follow; its head alone is refused, not misread.
-        Assert.IsFalse(PacketClientLuaMetrics.TryDeserialize(BrowserShown([]), out _));
+        Assert.IsFalse(ScriptCounters.TryRead(BrowserShown([]), out _));
     }
 
-    /// <summary>A metrics report holding these counters (hash 0: the server doesn't read it).</summary>
-    private static PacketClientLuaMetrics Report(params (string Name, int Value)[] metrics)
-    {
-        var wire = Wire(writer =>
-        {
-            writer.Write(PacketClientLuaMetrics.OpCode);
-            writer.Write(metrics.Length);
-
-            foreach (var (name, value) in metrics)
-            {
-                writer.Write(0u);
-                writer.Write(name);
-                writer.Write(value);
-            }
-        });
-
-        Assert.IsTrue(PacketClientLuaMetrics.TryDeserialize(wire, out var packet));
-        return packet;
-    }
+    private static (string Name, int Value)[] Report(params (string Name, int Value)[] counters) => counters;
 
     /// <summary>
     /// <c>PacketClientLuaMetricsHandler</c> passes a report on to Evergrove's Take Me There only when it holds the
@@ -172,6 +151,6 @@ public sealed class HousingRequestsTests
         var wire = BrowserShown([]);
         wire[0] = 0x8F;
 
-        Assert.IsFalse(PacketClientLuaMetrics.TryDeserialize(wire, out _));
+        Assert.IsFalse(ScriptCounters.TryRead(wire, out _));
     }
 }

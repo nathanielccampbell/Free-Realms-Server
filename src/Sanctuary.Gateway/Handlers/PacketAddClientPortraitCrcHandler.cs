@@ -3,6 +3,8 @@ using System;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
 
@@ -21,15 +23,15 @@ public static class PacketAddClientPortraitCrcHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!PacketAddClientPortraitCrc.TryDeserialize(data, out var packetAddClientPortraitCrc))
+        if (!PortraitChecksum.TryRead(data, out var packetAddClientPortraitCrc))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(PacketAddClientPortraitCrc));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(PortraitChecksum));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(PacketAddClientPortraitCrc), packetAddClientPortraitCrc);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(PortraitChecksum), packetAddClientPortraitCrc);
 
-        connection.Player.UpdatePortrait(packetAddClientPortraitCrc.PortraitCrc);
+        connection.Player.UpdatePortrait(packetAddClientPortraitCrc.Checksum);
         return true;
     }
 }

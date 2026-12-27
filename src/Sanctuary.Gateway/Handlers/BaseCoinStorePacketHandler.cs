@@ -33,7 +33,7 @@ public static class BaseCoinStorePacketHandler
 
         return opCode switch
         {
-            CoinStoreItemDefinitionsRequestPacket.OpCode => CoinStoreItemDefinitionsRequestPacketHandler.HandlePacket(connection, reader.Span),
+            CoinStoreItemDefinitionsRequest.PacketNumber => CoinStoreItemDefinitionsRequestPacketHandler.HandlePacket(connection, reader.Span),
             CoinStoreSellToClientRequest.PacketNumber => CoinStoreSellToClientRequestPacketHandler.HandlePacket(connection, reader.Span),
             CoinStoreBuyFromClientRequest.PacketNumber => CoinStoreBuyFromClientRequestPacketHandler.HandlePacket(connection, reader.Span),
             CoinStoreItemDynamicListUpdateRequest.PacketNumber => CoinStoreItemDynamicListUpdateRequestPacketHandler.HandlePacket(connection, reader.Span),

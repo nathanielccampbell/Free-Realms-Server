@@ -3,6 +3,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
 
@@ -21,19 +23,19 @@ public static class CoinStoreItemDefinitionsRequestPacketHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!CoinStoreItemDefinitionsRequestPacket.TryDeserialize(data, out var packet))
+        if (!CoinStoreItemDefinitionsRequest.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(CoinStoreItemDefinitionsRequestPacket));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(CoinStoreItemDefinitionsRequest));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(CoinStoreItemDefinitionsRequestPacket), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(CoinStoreItemDefinitionsRequest), packet);
 
         var coinStoreItemDefinitionsResponsePacket = new CoinStoreItemDefinitionsResponsePacket();
 
         coinStoreItemDefinitionsResponsePacket.Success = true;
 
-        coinStoreItemDefinitionsResponsePacket.ItemDefinitions = packet.ItemDefinitions;
+        coinStoreItemDefinitionsResponsePacket.ItemDefinitions = [.. packet.ItemDefinitionIds];
 
         connection.SendTunneled(coinStoreItemDefinitionsResponsePacket);
 

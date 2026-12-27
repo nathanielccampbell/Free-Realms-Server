@@ -118,14 +118,33 @@ in PaidRenameCheckRequest 16
   GuildId u64
   NewName text
 
+record FixtureCustomization
+  CustomizationType i32
+  TextureAlias text
+  TintAlias text
+  TintId i32
+  ReplacementTextureAlias text
+
 family Housing i16 127 i16
 in PlaceFixtureRequest 1
   ItemId i32 # id of the bag item to place; taken straight from the sender's first argument
   Unknown1 i32 # 4-byte value taken straight from the sender's argument; always ffffffff in the recordings; the code shows no meaning
   Unknown2 i32 # 4-byte value taken straight from the sender's argument; always ffffffff in the recordings; the code shows no meaning
   Unknown3 bool # 1 byte set by the sender (0, or 1 in the other call site); only 0/1 seen, meaning not shown
+in PlaceFixture 2
+  ItemDefinitionId i32
+  Position vec4
+  Rotation quat4
+  Scale f32
 in PickupFixture 3
   FixtureId u64
+in SaveFixture 5
+  FixtureId u64
+  Position vec4
+  Rotation quat4
+  Unknown1 f32  # meaning unknown; 0 in every recording
+  Customization FixtureCustomization
+  Scale f32
 in SetEditMode 6
   EditMode bool
 in LeaveHouse 10
@@ -233,6 +252,8 @@ in ImageRequest 2
   PictureKind text
 
 family CoinStore i16 165 i16
+in ItemDefinitionsRequest 2
+  ItemDefinitionIds i32[10000]
 in SellToClientRequest 4
   MerchantEntityId u64
   Unknown1 i32 # meaning not shown by the code or recordings
@@ -262,6 +283,33 @@ in Event 4
   FunctionName text
   Argument text
 
+family ClientPath i16 98 u8
+in Request 1
+  EntityId u64
+  RequestType i32
+  RequestId i32
+  FromPosition vec4
+  ToPosition vec4
+  Unknown1 i32
+
+record ScriptCounter
+  CounterNameHash u32
+  CounterName text
+  CounterValue i32
+
+family Fishing i16 138 i16
+in CastAnimRequest 5
+  EntityId u64
+  CastDistance f32
+  Direction vec4
+in CastRequest 6
+  EntityId u64
+  TargetPosition vec4
+  Unknown1 bool # 1 byte from the caller, only ever 0 or 1, meaning not shown by the code
+in ReelInRequest 7
+  EntityId u64
+  Unknown1 u8 # 1 byte at packet offset 0x18, never filled in by the sender, so it carries no meaning
+
 alone
 in WorldTeleportRequest i16 58
   TargetEntityId u64
@@ -269,7 +317,31 @@ in SetLocale i16 88
   Language text
 in ZoneTeleportRequest i16 90
   PointOfInterestId i32
+in ClientPerformance i16 105
+  Unknown1 i64 # constant 1; meaning not shown
+  MillisecondsSinceLastReport i64 # milliseconds since the previous report
+  MainLoopRunsSinceLastReport i64 # main loop runs since the previous report
+  WorkTime1 i64 # accumulated each run; measured work unknown
+  WorkTime2 i64 # accumulated each run; measured work unknown
+  WorkTime3 i64 # accumulated each run; measured work unknown
+  WorkTime4 i64 # accumulated each run; measured work unknown
+  WorkTime5 i64 # accumulated each run; measured work unknown
+  WorkTime6 i64 # accumulated each run; measured work unknown
+  WorkTime7 i64 # accumulated each run; measured work unknown
+  WorkTime8 i64 # accumulated each run; measured work unknown
+  WorkTime9 i64 # accumulated each run; measured work unknown
+  GraphicsDetailLevel i32 # graphics level of detail
+  WindowWidth i64 # window width
+  WindowHeight i64 # window height
+  MemoryUsed i64 # client memory use; unit not shown
+  AveragePingMilliseconds i64 # average ping in milliseconds
+  IdleTime i64 # time the player did nothing
+  IsIdle i64 # 1 when IdleTime passes the idle limit
 in ClientLog i16 109
   LogFileName text
   LogMessage text
+in PortraitChecksum i16 115
+  Checksum u32
 in ZoneSafeTeleportRequest i16 122
+in ScriptCounters i16 142
+  Counters ScriptCounter[]

@@ -2,7 +2,9 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Numerics;
 using Evergrove.Wire;
 
 namespace Evergrove.Packets;
@@ -55,6 +57,78 @@ public sealed record CharacterName(int FirstNamePartId, int LastNameFrontPartId,
             return false;
         }
         value = new CharacterName(firstNamePartId, lastNameFrontPartId, lastNameBackPartId, firstName, lastName);
+        return true;
+    }
+}
+
+public sealed record FixtureCustomization(int CustomizationType, string TextureAlias, string TintAlias, int TintId, string ReplacementTextureAlias)
+{
+    public void WriteTo(WireWriter writer)
+    {
+        writer.I32(CustomizationType);
+        writer.Text(TextureAlias);
+        writer.Text(TintAlias);
+        writer.I32(TintId);
+        writer.Text(ReplacementTextureAlias);
+    }
+    public static bool TryRead(ref WireReader reader, out FixtureCustomization value)
+    {
+        if (!reader.I32(out int customizationType))
+        {
+            value = null!;
+            return false;
+        }
+        if (!reader.Text(out string textureAlias))
+        {
+            value = null!;
+            return false;
+        }
+        if (!reader.Text(out string tintAlias))
+        {
+            value = null!;
+            return false;
+        }
+        if (!reader.I32(out int tintId))
+        {
+            value = null!;
+            return false;
+        }
+        if (!reader.Text(out string replacementTextureAlias))
+        {
+            value = null!;
+            return false;
+        }
+        value = new FixtureCustomization(customizationType, textureAlias, tintAlias, tintId, replacementTextureAlias);
+        return true;
+    }
+}
+
+public sealed record ScriptCounter(uint CounterNameHash, string CounterName, int CounterValue)
+{
+    public void WriteTo(WireWriter writer)
+    {
+        writer.U32(CounterNameHash);
+        writer.Text(CounterName);
+        writer.I32(CounterValue);
+    }
+    public static bool TryRead(ref WireReader reader, out ScriptCounter value)
+    {
+        if (!reader.U32(out uint counterNameHash))
+        {
+            value = null!;
+            return false;
+        }
+        if (!reader.Text(out string counterName))
+        {
+            value = null!;
+            return false;
+        }
+        if (!reader.I32(out int counterValue))
+        {
+            value = null!;
+            return false;
+        }
+        value = new ScriptCounter(counterNameHash, counterName, counterValue);
         return true;
     }
 }
@@ -1578,6 +1652,55 @@ public sealed record HousingPlaceFixtureRequest(int ItemId, int Unknown1, int Un
     }
 }
 
+public sealed record HousingPlaceFixture(int ItemDefinitionId, Vector4 Position, Quaternion Rotation, float Scale) : IClientPacket<HousingPlaceFixture>
+{
+    public const short FamilyNumber = 127;
+
+    public const short PacketNumber = 2;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out HousingPlaceFixture? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int itemDefinitionId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Vec4(out Vector4 position))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Quat4(out Quaternion rotation))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.F32(out float scale))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new HousingPlaceFixture(itemDefinitionId, position, rotation, scale);
+        return true;
+    }
+}
+
 public sealed record HousingPickupFixture(ulong FixtureId) : IClientPacket<HousingPickupFixture>
 {
     public const short FamilyNumber = 127;
@@ -1608,6 +1731,65 @@ public sealed record HousingPickupFixture(ulong FixtureId) : IClientPacket<Housi
             return false;
         }
         packet = new HousingPickupFixture(fixtureId);
+        return true;
+    }
+}
+
+public sealed record HousingSaveFixture(ulong FixtureId, Vector4 Position, Quaternion Rotation, float Unknown1, FixtureCustomization Customization, float Scale) : IClientPacket<HousingSaveFixture>
+{
+    public const short FamilyNumber = 127;
+
+    public const short PacketNumber = 5;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out HousingSaveFixture? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U64(out ulong fixtureId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Vec4(out Vector4 position))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Quat4(out Quaternion rotation))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.F32(out float unknown1))
+        {
+            packet = null;
+            return false;
+        }
+        if (!FixtureCustomization.TryRead(ref reader, out FixtureCustomization customization))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.F32(out float scale))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new HousingSaveFixture(fixtureId, position, rotation, unknown1, customization, scale);
         return true;
     }
 }
@@ -2887,6 +3069,40 @@ public sealed record PortraitImageRequest(ulong EntityId, string PictureKind) : 
     }
 }
 
+public sealed record CoinStoreItemDefinitionsRequest(IReadOnlyList<int> ItemDefinitionIds) : IClientPacket<CoinStoreItemDefinitionsRequest>
+{
+    public const short FamilyNumber = 165;
+
+    public const short PacketNumber = 2;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out CoinStoreItemDefinitionsRequest? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.List((ref WireReader listReader, out int listItem) => listReader.I32(out listItem), 10000, out List<int> itemDefinitionIds))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new CoinStoreItemDefinitionsRequest(itemDefinitionIds);
+        return true;
+    }
+}
+
 public sealed record CoinStoreSellToClientRequest(ulong MerchantEntityId, int Unknown1, int ItemDefinitionId, int TintId, int Quantity) : IClientPacket<CoinStoreSellToClientRequest>
 {
     public const short FamilyNumber = 165;
@@ -3151,6 +3367,192 @@ public sealed record UiLogEvent(string InterfacePartName, string FunctionName, s
     }
 }
 
+public sealed record ClientPathRequest(ulong EntityId, int RequestType, int RequestId, Vector4 FromPosition, Vector4 ToPosition, int Unknown1) : IClientPacket<ClientPathRequest>
+{
+    public const short FamilyNumber = 98;
+
+    public const byte PacketNumber = 1;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out ClientPathRequest? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U8(out byte packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U64(out ulong entityId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int requestType))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int requestId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Vec4(out Vector4 fromPosition))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Vec4(out Vector4 toPosition))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int unknown1))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new ClientPathRequest(entityId, requestType, requestId, fromPosition, toPosition, unknown1);
+        return true;
+    }
+}
+
+public sealed record FishingCastAnimRequest(ulong EntityId, float CastDistance, Vector4 Direction) : IClientPacket<FishingCastAnimRequest>
+{
+    public const short FamilyNumber = 138;
+
+    public const short PacketNumber = 5;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out FishingCastAnimRequest? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U64(out ulong entityId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.F32(out float castDistance))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Vec4(out Vector4 direction))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new FishingCastAnimRequest(entityId, castDistance, direction);
+        return true;
+    }
+}
+
+public sealed record FishingCastRequest(ulong EntityId, Vector4 TargetPosition, bool Unknown1) : IClientPacket<FishingCastRequest>
+{
+    public const short FamilyNumber = 138;
+
+    public const short PacketNumber = 6;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out FishingCastRequest? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U64(out ulong entityId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Vec4(out Vector4 targetPosition))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Bool(out bool unknown1))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new FishingCastRequest(entityId, targetPosition, unknown1);
+        return true;
+    }
+}
+
+public sealed record FishingReelInRequest(ulong EntityId, byte Unknown1) : IClientPacket<FishingReelInRequest>
+{
+    public const short FamilyNumber = 138;
+
+    public const short PacketNumber = 7;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out FishingReelInRequest? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U64(out ulong entityId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U8(out byte unknown1))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new FishingReelInRequest(entityId, unknown1);
+        return true;
+    }
+}
+
 public sealed record WorldTeleportRequest(ulong TargetEntityId) : IClientPacket<WorldTeleportRequest>
 {
     public const short PacketNumber = 58;
@@ -3232,6 +3634,123 @@ public sealed record ZoneTeleportRequest(int PointOfInterestId) : IClientPacket<
     }
 }
 
+public sealed record ClientPerformance(long Unknown1, long MillisecondsSinceLastReport, long MainLoopRunsSinceLastReport, long WorkTime1, long WorkTime2, long WorkTime3, long WorkTime4, long WorkTime5, long WorkTime6, long WorkTime7, long WorkTime8, long WorkTime9, int GraphicsDetailLevel, long WindowWidth, long WindowHeight, long MemoryUsed, long AveragePingMilliseconds, long IdleTime, long IsIdle) : IClientPacket<ClientPerformance>
+{
+    public const short PacketNumber = 105;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out ClientPerformance? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I64(out long unknown1))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I64(out long millisecondsSinceLastReport))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I64(out long mainLoopRunsSinceLastReport))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I64(out long workTime1))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I64(out long workTime2))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I64(out long workTime3))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I64(out long workTime4))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I64(out long workTime5))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I64(out long workTime6))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I64(out long workTime7))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I64(out long workTime8))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I64(out long workTime9))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int graphicsDetailLevel))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I64(out long windowWidth))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I64(out long windowHeight))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I64(out long memoryUsed))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I64(out long averagePingMilliseconds))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I64(out long idleTime))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I64(out long isIdle))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new ClientPerformance(unknown1, millisecondsSinceLastReport, mainLoopRunsSinceLastReport, workTime1, workTime2, workTime3, workTime4, workTime5, workTime6, workTime7, workTime8, workTime9, graphicsDetailLevel, windowWidth, windowHeight, memoryUsed, averagePingMilliseconds, idleTime, isIdle);
+        return true;
+    }
+}
+
 public sealed record ClientLog(string LogFileName, string LogMessage) : IClientPacket<ClientLog>
 {
     public const short PacketNumber = 109;
@@ -3264,6 +3783,33 @@ public sealed record ClientLog(string LogFileName, string LogMessage) : IClientP
     }
 }
 
+public sealed record PortraitChecksum(uint Checksum) : IClientPacket<PortraitChecksum>
+{
+    public const short PacketNumber = 115;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out PortraitChecksum? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U32(out uint checksum))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new PortraitChecksum(checksum);
+        return true;
+    }
+}
+
 public sealed record ZoneSafeTeleportRequest : IClientPacket<ZoneSafeTeleportRequest>
 {
     public const short PacketNumber = 122;
@@ -3282,6 +3828,33 @@ public sealed record ZoneSafeTeleportRequest : IClientPacket<ZoneSafeTeleportReq
             return false;
         }
         packet = new ZoneSafeTeleportRequest();
+        return true;
+    }
+}
+
+public sealed record ScriptCounters(IReadOnlyList<ScriptCounter> Counters) : IClientPacket<ScriptCounters>
+{
+    public const short PacketNumber = 142;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out ScriptCounters? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.List((ref WireReader listReader, out ScriptCounter listItem) => ScriptCounter.TryRead(ref listReader, out listItem), 1000, out List<ScriptCounter> counters))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new ScriptCounters(counters);
         return true;
     }
 }

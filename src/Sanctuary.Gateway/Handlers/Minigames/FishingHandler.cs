@@ -5,6 +5,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.Helpers;
 using Sanctuary.Core.IO;
 using Sanctuary.Database;
@@ -346,75 +348,53 @@ public static class FishingHandler
     /// <summary>The casting pose, shown to the caster (it attaches the rod) and to everyone who can see them.</summary>
     public static bool HandleCastAnim(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!FishingPacketCastAnimRequest.TryDeserialize(data, out var packet))
+        if (!FishingCastAnimRequest.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(FishingPacketCastAnimRequest));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(FishingCastAnimRequest));
             return false;
         }
 
         var player = connection.Player;
 
-        // The cast distance travels as a float's bits.
-        var distance = BitConverter.Int32BitsToSingle(packet.UnknownInt);
-
-        if (player.FishingSession is not { } session || !Positions.IsFinite(packet.Position) || !float.IsFinite(distance) ||
+        if (player.FishingSession is not { } session || !Positions.IsFinite(packet.Direction) || !float.IsFinite(packet.CastDistance) ||
             !session.AllowCastPose(Environment.TickCount64))
             return true;
 
-        // Relayed under the caster's own guid, whatever the client wrote.
-        packet.Guid = player.Guid;
-
-        player.SendTunneledToVisible(packet, sendToSelf: true);
+        // Relayed under the caster's own guid, whatever the client wrote. The distance travels as a float's bits.
+        player.SendTunneledToVisible(new FishingPacketCastAnimRequest
+        {
+            Guid = player.Guid,
+            UnknownInt = BitConverter.SingleToInt32Bits(packet.CastDistance),
+            Position = packet.Direction
+        }, sendToSelf: true);
 
         return true;
     }
 
     public static bool HandleCast(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!FishingPacketCastRequest.TryDeserialize(data, out var packet))
+        if (!FishingCastRequest.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(FishingPacketCastRequest));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(FishingCastRequest));
             return false;
         }
 
         // The bobber goes to everyone who can see the caster, so only a real position does.
-        if (connection.Player.FishingSession is { } session && Positions.IsFinite(packet.Position))
-            session.OnCast(packet.Position, Environment.TickCount64);
+        if (connection.Player.FishingSession is { } session && Positions.IsFinite(packet.TargetPosition))
+            session.OnCast(packet.TargetPosition, Environment.TickCount64);
 
         return true;
     }
 
     public static bool HandleReelIn(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!FishingPacketReelInRequest.TryDeserialize(data, out _))
+        if (!FishingReelInRequest.TryRead(data, out _))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(FishingPacketReelInRequest));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(FishingReelInRequest));
             return false;
         }
 
         connection.Player.FishingSession?.OnReel(Environment.TickCount64);
-
-        return true;
-    }
-
-    /// <summary>Answered as edenfps did; what the client uses it for is unknown.</summary>
-    public static bool HandleSpecial(GatewayConnection connection, ReadOnlySpan<byte> data)
-    {
-        if (!FishingPacketSpecialRequest.TryDeserialize(data, out _))
-        {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(FishingPacketSpecialRequest));
-            return false;
-        }
-
-        if (connection.Player.FishingSession is null)
-            return true;
-
-        connection.SendTunneled(new FishingPacketSpecialResponse
-        {
-            Guid = connection.Player.Guid,
-            Unknown = 0,
-            Flag = true
-        });
 
         return true;
     }

@@ -3,6 +3,8 @@ using System;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.Helpers;
 using Sanctuary.Core.IO;
 using Sanctuary.Packet;
@@ -36,10 +38,9 @@ public static class BaseFishingPacketHandler
         return opCode switch
         {
             RegisterPlayerRequestOpCode => FishingHandler.HandleRegisterPlayer(connection),
-            FishingPacketCastAnimRequest.OpCode => FishingHandler.HandleCastAnim(connection, reader.Span),
-            FishingPacketCastRequest.OpCode => FishingHandler.HandleCast(connection, reader.Span),
-            FishingPacketReelInRequest.OpCode => FishingHandler.HandleReelIn(connection, reader.Span),
-            FishingPacketSpecialRequest.OpCode => FishingHandler.HandleSpecial(connection, reader.Span),
+            FishingCastAnimRequest.PacketNumber => FishingHandler.HandleCastAnim(connection, reader.Span),
+            FishingCastRequest.PacketNumber => FishingHandler.HandleCast(connection, reader.Span),
+            FishingReelInRequest.PacketNumber => FishingHandler.HandleReelIn(connection, reader.Span),
             _ => false
         };
     }
