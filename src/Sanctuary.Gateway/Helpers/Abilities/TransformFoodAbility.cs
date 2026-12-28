@@ -1,3 +1,5 @@
+using Evergrove.Packets;
+
 using Sanctuary.Game.Entities;
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common;
@@ -16,7 +18,7 @@ public sealed class TransformFoodAbility(AbilityServices services) : ConsumableA
         return _resourceManager.Consumables.Transformations.ContainsKey(itemDefinition.ActivatableAbilityId);
     }
 
-    public override bool HandleAbility(Player player, AbilityPacketClientRequestStartAbility packet, int slot, ClientItem clientItem, ClientItemDefinition itemDefinition)
+    public override bool HandleAbility(Player player, AbilityStartRequest packet, int slot, ClientItem clientItem, ClientItemDefinition itemDefinition)
     {
         var transformAbilityId = itemDefinition.ActivatableAbilityId;
 

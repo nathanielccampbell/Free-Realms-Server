@@ -3,6 +3,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
 
@@ -21,13 +23,13 @@ public static class PacketInGamePurchasePreviewOrderHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!PacketInGamePurchasePreviewOrder.TryDeserialize(data, out var packet))
+        if (!InGamePurchasePreviewOrder.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(PacketInGamePurchasePreviewOrder));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(InGamePurchasePreviewOrder));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(PacketInGamePurchasePreviewOrder), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(InGamePurchasePreviewOrder), packet);
 
         var packetInGamePurchasePreviewOrderResponse = new PacketInGamePurchasePreviewOrderResponse
         {

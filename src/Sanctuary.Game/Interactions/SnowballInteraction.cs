@@ -2,6 +2,8 @@ using System;
 using System.Linq;
 using System.Numerics;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.Extensions;
 using Sanctuary.Game.Entities;
 using Sanctuary.Game.Helpers;
@@ -113,11 +115,11 @@ public class SnowballInteraction : IInteraction
         player.SendToolbar();
     }
 
-    public static bool HandleAbility(Player player, AbilityPacketClientRequestStartAbility abilityPacketClientRequestStartAbility)
+    public static bool HandleAbility(Player player, AbilityStartRequest abilityStartRequest)
     {
         Update(player);
         var definition = player.NpcAbility;
-        if (definition is null || abilityPacketClientRequestStartAbility.Data.Id != ActionBarId || abilityPacketClientRequestStartAbility.Data.Slot != definition.Slot)
+        if (definition is null || abilityStartRequest.ActionBarId != ActionBarId || abilityStartRequest.ActionBarSlotId != definition.Slot)
             return false;
 
         var now = DateTimeOffset.UtcNow;
@@ -127,7 +129,7 @@ public class SnowballInteraction : IInteraction
             return true;
         }
 
-        var target = player.FindTarget(abilityPacketClientRequestStartAbility.Target == 1 ? 0 : abilityPacketClientRequestStartAbility.Guid, definition.Ability.Range);
+        var target = player.FindTarget(abilityStartRequest.TargetEntityId ?? 0, definition.Ability.Range);
         var targetGuid = target?.Guid ?? 0;
         var targetPosition = target?.Position ?? player.Position + new Vector4(player.GetFacingDirection() * definition.Ability.Range, 0);
         var distance = Vector3.DistanceSquared(player.Position.ToVector3(),
@@ -155,7 +157,7 @@ public class SnowballInteraction : IInteraction
             Unknown10 = definition.Definition.CompositeEffect,
             Unknown15 = EffectTagIdGenerator.Next(),
             TargetLocation = targetGuid == 0 ? targetPosition : new Vector4(0, 0, 0, 1),
-            ActionBar = abilityPacketClientRequestStartAbility.Data,
+            ActionBar = new ActionBarData { Id = abilityStartRequest.ActionBarId, Slot = abilityStartRequest.ActionBarSlotId },
             ProjectileParameters = definition.ProjectileParameters
         };
         if (targetGuid == 0)

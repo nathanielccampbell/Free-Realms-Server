@@ -52,6 +52,11 @@ in ConfirmFriendResponse 17
   EntityId u64
   Response i32 # the player's answer to the friend request; 0 = accept, 1 = decline, 2 = the request timed out
   CharacterName CharacterName
+in SetChatBubbleColor 18
+  ForegroundColor i32
+  BackgroundColor i32
+  Size i32
+  EntityId u64
 in SelectPlayer 19
   OwnEntityId u64
   TargetEntityId u64
@@ -211,6 +216,12 @@ in RequestStripEffect 33
   TagId i32
 
 family Ability i16 36 i16
+in StartRequest 10
+  ActionBarId i32
+  ActionBarSlotId i32
+  TargetType i32
+  TargetEntityId u64 when TargetType = 0
+  TargetPosition vec4 when TargetType != 0
 in RequestAbilityDefinition 12
   AbilityId i32
 
@@ -227,7 +238,34 @@ in Reply 2
 in EndReply 14
   QuestId i32
 
+record StoreBundleContent
+  StoreId i32
+  StoreBundleId i32
+  ItemDefinitionIds i32[256]
+
+record PurchaseOrderLine
+  StoreBundleId i32
+  StoreId i32
+  Quantity i32
+  Tint text
+  Unknown1 text
+
+record PurchaseOrder
+  Unknown1 text
+  Unknown2 text
+  OrderTrackingId i32
+  Unknown3 text
+  CouponCode text
+  Unknown4 text
+  Unknown5 text
+  Lines PurchaseOrderLine[]
+
 family InGamePurchase i16 66 i16
+in PreviewOrder 1
+  Order PurchaseOrder
+  Unknown1 text
+in PlaceOrder 3
+  Order PurchaseOrder
 in CurrencyCodesRequest 16
   Language text
 in CountryCodesRequest 20
@@ -237,6 +275,8 @@ in SubscriptionProductsRequest 22
   CurrencyCode text
 in AccountInfoRequest 25
   Language text
+in StoreBundleContentRequest 27
+  Bundles StoreBundleContent[256]
 
 family Matchmaking i16 141 i16
 in ListQueuesRequest 1
@@ -309,6 +349,49 @@ in CastRequest 6
 in ReelInRequest 7
   EntityId u64
   Unknown1 u8 # 1 byte at packet offset 0x18, never filled in by the sender, so it carries no meaning
+
+family QuickChat i16 67 i16
+in SendTell 2
+  PhraseId i32
+  FromEntityId u64
+  FromName CharacterName
+  Unknown1 u64
+  ToName text
+in SendChatToChannel 3
+  PhraseId i32
+  FromEntityId u64
+  FromName CharacterName
+  Channel i16
+  AreaNameId i32
+  GuildId u64
+
+family Chat i16 15 i16
+in Say 1
+  Channel i16
+  FromEntityId u64
+  ToEntityId u64
+  FromName CharacterName
+  ToName CharacterName
+  Message text
+  Position vec4
+  GuildId u64
+  LanguageId i32
+  AreaNameId i32 when Channel = 8
+
+family MiniGame i16 39 u8
+in StartGame 5
+  StateId i32
+  GameId i32
+  GroupId i32
+in EndGame 6
+  StateId i32
+  GameId i32
+  GroupId i32
+in Payload 14
+  StateId i32
+  GameId i32
+  GroupId i32
+  Data blob
 
 alone
 in WorldTeleportRequest i16 58

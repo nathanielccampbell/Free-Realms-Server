@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.IO;
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common;
@@ -52,7 +54,7 @@ public sealed class StoreBundleContentReply
 
     /// <param name="request">The client's request.</param>
     /// <param name="definitionFor">The definition to send for an item id, or <c>null</c> for an unknown one.</param>
-    public static StoreBundleContentReply Build(PacketInGamePurchaseStoreBundleContentRequest request,
+    public static StoreBundleContentReply Build(InGamePurchaseStoreBundleContentRequest request,
         Func<int, ClientItemDefinition?> definitionFor)
     {
         var response = new PacketInGamePurchaseStoreBundleContentResponse();
@@ -60,15 +62,15 @@ public sealed class StoreBundleContentReply
         List<ClientItemDefinition> definitions = [];
         HashSet<int> itemIds = [];
 
-        foreach (var bundle in request.Requests)
+        foreach (var bundle in request.Bundles)
         {
             response.Responses.Add(new PacketInGamePurchaseStoreBundleContentResponse.ResponseData
             {
                 StoreId = bundle.StoreId,
-                BundleId = bundle.BundleId,
+                BundleId = bundle.StoreBundleId,
             });
 
-            foreach (var itemId in bundle.MarketingItemIds)
+            foreach (var itemId in bundle.ItemDefinitionIds)
             {
                 // An item two bundles share needs its definition once.
                 if (!itemIds.Add(itemId))

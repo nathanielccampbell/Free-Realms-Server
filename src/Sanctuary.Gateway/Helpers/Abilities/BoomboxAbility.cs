@@ -1,5 +1,7 @@
 using System.Numerics;
 
+using Evergrove.Packets;
+
 using Sanctuary.Game.Entities;
 using Sanctuary.Game.Helpers;
 using Sanctuary.Game.Resources.Definitions;
@@ -13,7 +15,7 @@ public sealed class BoomboxAbility(AbilityServices services) : ConsumableAbility
     public override bool Matches(ClientItemDefinition itemDefinition) =>
         _resourceManager.Consumables.Boomboxes.ContainsKey(itemDefinition.Id);
 
-    public override bool HandleAbility(Player player, AbilityPacketClientRequestStartAbility abilityPacketClientRequestStartAbility, int slot, ClientItem clientItem, ClientItemDefinition itemDefinition)
+    public override bool HandleAbility(Player player, AbilityStartRequest abilityStartRequest, int slot, ClientItem clientItem, ClientItemDefinition itemDefinition)
     {
         if (player.IsItemOnCooldown(itemDefinition.Id))
             return SendFailure(player);

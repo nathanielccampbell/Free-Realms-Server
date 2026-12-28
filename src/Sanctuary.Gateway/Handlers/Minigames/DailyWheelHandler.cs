@@ -5,6 +5,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Database;
 using Sanctuary.Game;
 using Sanctuary.Game.Minigames;
@@ -126,13 +128,13 @@ public static class DailyWheelHandler
     }
 
     /// <summary>Handles a message from the wheel's Flash. False if no wheel is open, so other minigames can.</summary>
-    public static bool TryHandle(GatewayConnection connection, MiniGamePayloadPacket packet)
+    public static bool TryHandle(GatewayConnection connection, MiniGamePayload packet)
     {
         var session = connection.Player.WheelSession;
         if (session is null)
             return false;
 
-        var message = DailyWheelSession.Parse(packet.Payload);
+        var message = DailyWheelSession.Parse(packet.Data);
 
         // Debug, and cut short: the payload is the client's, up to a whole packet, as often as it likes.
         _logger.LogDebug("Daily wheel: message for session {stateId} (open: {open}): {message}",

@@ -7,6 +7,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.Helpers;
 using Sanctuary.Core.Logging;
 using Sanctuary.Core.IO;
@@ -189,13 +191,13 @@ public static class FlashMinigameHandler
     }
 
     /// <summary>A message from the game's Flash. False if it isn't for the open Flash minigame.</summary>
-    public static bool TryHandle(GatewayConnection connection, MiniGamePayloadPacket packet)
+    public static bool TryHandle(GatewayConnection connection, MiniGamePayload packet)
     {
         var session = connection.Player.FlashMinigame;
         if (session is null || session.StateId != packet.StateId)
             return false;
 
-        var message = Encoding.UTF8.GetString(packet.Payload).TrimEnd('\0').Split('\t');
+        var message = Encoding.UTF8.GetString(packet.Data).TrimEnd('\0').Split('\t');
         var name = PacketLog.Text(message[0], 64);
 
         if (session.ShouldLog(name))

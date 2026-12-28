@@ -5,6 +5,8 @@ using System.Linq;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.IO;
 using Sanctuary.Game;
 using Sanctuary.Game.Helpers;
@@ -36,15 +38,15 @@ public static class PacketInGamePurchaseStoreBundleContentRequestHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!PacketInGamePurchaseStoreBundleContentRequest.TryDeserialize(data, out var packet))
+        if (!InGamePurchaseStoreBundleContentRequest.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(PacketInGamePurchaseStoreBundleContentRequest));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(InGamePurchaseStoreBundleContentRequest));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(PacketInGamePurchaseStoreBundleContentRequest), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(InGamePurchaseStoreBundleContentRequest), packet);
 
-        if (packet.Requests.Sum(request => request.MarketingItemIds.Count) > MaxMarketingItemIdsPerRequest)
+        if (packet.Bundles.Sum(bundle => bundle.ItemDefinitionIds.Count) > MaxMarketingItemIdsPerRequest)
             return true;
 
         // Definitions first, then the response: the client counts a bundle's contents as arrived only if they are

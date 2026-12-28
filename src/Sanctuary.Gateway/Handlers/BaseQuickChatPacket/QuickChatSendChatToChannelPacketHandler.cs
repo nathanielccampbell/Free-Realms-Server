@@ -4,6 +4,8 @@ using System.Linq;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Game;
 using Sanctuary.Game.Helpers;
 using Sanctuary.Packet;
@@ -27,13 +29,22 @@ public static class QuickChatSendChatToChannelPacketHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!QuickChatSendChatToChannelPacket.TryDeserialize(data, out var packet))
+        if (!QuickChatSendChatToChannel.TryRead(data, out var request))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(QuickChatSendChatToChannelPacket));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(QuickChatSendChatToChannel));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(QuickChatSendChatToChannelPacket), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(QuickChatSendChatToChannel), request);
+
+        // What the server passes on to other players.
+        var packet = new QuickChatSendChatToChannelPacket
+        {
+            Id = request.PhraseId,
+            Channel = (ChatChannel)request.Channel,
+            AreaNameId = request.AreaNameId,
+            GuildGuid = request.GuildId
+        };
 
         if (!ChatLimits.IsClientChannel(packet.Channel) || connection.Player.IsMuted()
             || !ChatLimits.TryUseAllowance(connection.Player))
