@@ -6,6 +6,7 @@ using System.Numerics;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using Evergrove.Packets;
+using Evergrove.Wire;
 
 namespace Sanctuary.Game.Tests;
 
@@ -302,5 +303,60 @@ public sealed class ClientPacketsTests
         RefusesAnyOtherLength(place, Of<InGamePurchasePlaceOrder>());
         RefusesAnyOtherLength(bundles, Of<InGamePurchaseStoreBundleContentRequest>());
         RefusesAnyOtherLength(payload, Of<MiniGamePayload>());
+    }
+
+    private delegate bool ReadPart<T>(ref WireReader reader, out T value);
+
+    /// <summary>
+    /// The records that packets share say themselves when they are cut off. A packet that ends with one, or that has bytes
+    /// left after a text with a wrong length, has no other sign that something is missing.
+    /// </summary>
+    [TestMethod]
+    public void SharedRecordsRefuseMissingBytes()
+    {
+        static void Check<T>(T value, Action<T, WireWriter> write, ReadPart<T> read) where T : class
+        {
+            var writer = new WireWriter();
+            write(value, writer);
+
+            var wire = writer.ToArray();
+            var reader = new WireReader(wire);
+
+            Assert.IsTrue(read(ref reader, out var again), typeof(T).Name);
+            Assert.IsTrue(reader.AtEnd, $"{typeof(T).Name} has bytes left");
+
+            var rewriter = new WireWriter();
+            write(again, rewriter);
+            CollectionAssert.AreEqual(wire, rewriter.ToArray(), typeof(T).Name);
+
+            for (var length = 0; length < wire.Length; length++)
+            {
+                var cut = new WireReader(wire.AsSpan(0, length));
+
+                Assert.IsFalse(read(ref cut, out var nothing), $"{typeof(T).Name}, first {length} of {wire.Length} bytes");
+                Assert.IsNull(nothing, $"{typeof(T).Name}, first {length} of {wire.Length} bytes");
+            }
+        }
+
+        var line = new PurchaseOrderLine(StoreBundleId: 10, StoreId: 1, Quantity: 2, Tint: "5", Unknown1: "u");
+
+        Check(Name, (value, writer) => value.WriteTo(writer), CharacterName.TryRead);
+        Check(new FixtureCustomization(1, "a", "b", 2, "c"), (value, writer) => value.WriteTo(writer), FixtureCustomization.TryRead);
+        Check(new StoreBundleContent(1, 10, [100, 101]), (value, writer) => value.WriteTo(writer), StoreBundleContent.TryRead);
+        Check(line, (value, writer) => value.WriteTo(writer), PurchaseOrderLine.TryRead);
+        Check(new PurchaseOrder("a", "b", 9, "c", "SALE", "d", "e", [line, line]), (value, writer) => value.WriteTo(writer), PurchaseOrder.TryRead);
+        Check(new ScriptCounter(7, "n", 3), (value, writer) => value.WriteTo(writer), ScriptCounter.TryRead);
+    }
+
+    [TestMethod]
+    public void RefusesANameWithAWrongLengthWhenBytesFollow()
+    {
+        // Ignore: the first name says it is 127 bytes long. What follows is long enough to look like the rest of the packet.
+        const string start = "1A001E00" + "01000000" + "02000000" + "03000000";
+
+        Assert.IsTrue(CommandIgnoreRequest.TryRead(Convert.FromHexString(start + "0000000000000000" + "01"), out _));
+        Assert.IsFalse(CommandIgnoreRequest.TryRead(Convert.FromHexString(start + "7F00000000000000" + "01"), out _));
+        Assert.IsFalse(CommandIgnoreRequest.TryRead(Convert.FromHexString(start + "7F000000"), out _));
+        Assert.IsFalse(CommandIgnoreRequest.TryRead(Convert.FromHexString(start + "01"), out _));
     }
 }
