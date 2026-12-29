@@ -58,7 +58,7 @@ public sealed class ExplorationCollectionTests
     };
 
     // Entries no coin stands for (docs/research/exploration-collections.md): all eight Sacred Grove Elite (that hub
-    // isn't in our world). Sunstone Valley's eighth coins, The Great Rift and Glimmerdeep Pass Overlook, stand where
+    // isn't in our world). Sunstone Valley's eighth coins, one Rare and one Elite, stand where
     // upstream OSFR's npcs 36196 and 36199 do (merged 2026-10-28).
     private static readonly int[] EntriesWithoutACoin =
         [2170, 2171, 2172, 2173, 2174, 2175, 2176, 2177];
