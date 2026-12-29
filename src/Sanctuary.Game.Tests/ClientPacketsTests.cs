@@ -32,7 +32,7 @@ public sealed class ClientPacketsTests
     /// <summary>How many bytes the numbers at the start of a packet take. The first is always two bytes.</summary>
     private static int NumbersSize(byte first) => first switch
     {
-        58 or 88 or 90 or 105 or 109 or 115 or 122 => 2,   // one number only
+        52 or 58 or 88 or 90 or 105 or 109 or 115 or 122 => 2,   // one number only
         39 or 47 or 53 or 98 or 168 or 194 => 3,
         49 or 152 => 6,
         _ => 4
@@ -115,11 +115,13 @@ public sealed class ClientPacketsTests
         ("3500040200000001", new PetSummonRecall(PetId: 2, Summon: true), Of<PetSummonRecall>()),
         ("35000603000000526578", new PetRequestName(Name: "Rex"), Of<PetRequestName>()),
         ("35000708000000", new PetPerformTrick(TrickId: 8), Of<PetPerformTrick>()),
+        ("3500080D000000", new PetTrickGestureResult(TrickId: 13), Of<PetTrickGestureResult>()),   // recorded
         ("35000B010400000006000000", new PetEquip(Unequip: true, EquipmentSlotId: 4, ItemId: 6), Of<PetEquip>()),
         ("35000E020000000100000008000000", new PetTrickFavoriteSet(PetId: 2, TrickSlotId: 1, TrickId: 8), Of<PetTrickFavoriteSet>()),
         ("35001000020000000400000006000000", new PetUtility(Unequip: false, PetId: 2, EquipmentSlotId: 4, ItemId: 6), Of<PetUtility>()),
         ("3500120200000003000000", new PetUtilityGroom(PetId: 2, Unknown1: 3), Of<PetUtilityGroom>()),
         ("3500130200000003000000", new PetUtilityFeed(PetId: 2, Unknown1: 3), Of<PetUtilityFeed>()),
+        ("3500160200000003000000FB000000F3040000", new PetTactileNotify(Mode: 2, Unknown1: 3, DurationMs: 251, Distance: 1267), Of<PetTactileNotify>()),   // recorded
         ("35001801000000", new PetUiMode(Mode: 1), Of<PetUiMode>()),
         ("35001C01", new PetInWater(InWater: true), Of<PetInWater>()),
 
@@ -193,10 +195,15 @@ public sealed class ClientPacketsTests
 
         // Packets with one number only. ZoneTeleportRequest, SetLocale and ClientLog: recorded.
         ("3A000500000000000000", new WorldTeleportRequest(TargetEntityId: 5), Of<WorldTeleportRequest>()),
+        ("340083A23153000000000000000000", new GameTimeSync(UnixTime: 1395761795, TimeScale: 0, Unknown1: 0), Of<GameTimeSync>()),   // recorded
         ("580005000000656E5F5553", new SetLocale(Language: "en_US"), Of<SetLocale>()),
         ("5A009B000000", new ZoneTeleportRequest(PointOfInterestId: 155), Of<ZoneTeleportRequest>()),
         ("6D0012000000436C69656E745A6F6E6554696D652E6C6F67080000003233353833206D73", new ClientLog(LogFileName: "ClientZoneTime.log", LogMessage: "23583 ms"), Of<ClientLog>()),
         ("7A00", new ZoneSafeTeleportRequest(), Of<ZoneSafeTeleportRequest>()),
+
+        // Activities (167): the family, a group (1) and the packet. The second: recorded.
+        ("A70001020700000068010000", new ActivityJoinRequest(ActivityId: 7, Unknown1: 360), Of<ActivityJoinRequest>()),
+        ("A7000104", new ActivityListRefreshRequest(), Of<ActivityListRefreshRequest>()),
     ];
 
     [TestMethod]
@@ -294,6 +301,15 @@ public sealed class ClientPacketsTests
         CollectionAssert.AreEqual(new[] { (1, 10), (1, 11) }, request.Bundles.Select(bundle => (bundle.StoreId, bundle.StoreBundleId)).ToArray());
         CollectionAssert.AreEqual(new[] { 100, 101 }, request.Bundles[0].ItemDefinitionIds.ToArray());
         Assert.AreEqual(0, request.Bundles[1].ItemDefinitionIds.Count);
+
+        // Recorded: the client asks for item 35853 and leaves the description empty.
+        const string item = "230022000D8C000000000000";
+
+        Assert.IsTrue(PlayerUpdateItemDefinitionRequest.TryRead(Convert.FromHexString(item), out var itemRequest));
+        Assert.AreEqual(35853, itemRequest.ItemDefinitionId);
+        Assert.AreEqual(0, itemRequest.ItemDescription.Length);
+
+        RefusesAnyOtherLength(item, Of<PlayerUpdateItemDefinitionRequest>());
 
         Assert.IsTrue(MiniGamePayload.TryRead(Convert.FromHexString(payload), out var data));
         Assert.AreEqual((7, -1, -1), (data.StateId, data.GameId, data.GroupId));

@@ -3,6 +3,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.Helpers;
 using Sanctuary.Core.IO;
 using Sanctuary.Game;
@@ -32,13 +34,13 @@ public static class ActivityPacketJoinActivityRequestHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data, int serverType)
     {
-        if (!ActivityPacketJoinActivityRequest.TryDeserialize(data, out var packet))
+        if (!ActivityJoinRequest.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(ActivityPacketJoinActivityRequest));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(ActivityJoinRequest));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(ActivityPacketJoinActivityRequest), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(ActivityJoinRequest), packet);
 
         if (!_resourceManager.ClientActivityDefinitions.TryGetValue(packet.ActivityId, out var clientActivityDefinition))
             return true;

@@ -33,7 +33,7 @@ public static class BasePlayerUpdatePacketHandler
 
         return opCode switch
         {
-            PlayerUpdatePacketItemDefinitionRequest.OpCode => PlayerUpdatePacketItemDefinitionRequestHandler.HandlePacket(connection, reader.Span),
+            PlayerUpdateItemDefinitionRequest.PacketNumber => PlayerUpdatePacketItemDefinitionRequestHandler.HandlePacket(connection, reader.Span),
             PlayerUpdateRequestStripEffect.PacketNumber => PlayerUpdatePacketRequestStripEffectHandler.HandlePacket(connection, reader.Span),
             _ => false
         };

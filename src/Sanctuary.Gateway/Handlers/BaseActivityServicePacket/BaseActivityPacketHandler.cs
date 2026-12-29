@@ -3,6 +3,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.IO;
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
@@ -31,8 +33,8 @@ public static class BaseActivityPacketHandler
 
         return opCode switch
         {
-            ActivityPacketJoinActivityRequest.OpCode => ActivityPacketJoinActivityRequestHandler.HandlePacket(connection, reader.Span, serverType),
-            ActivityPacketActivityListRefreshRequest.OpCode => ActivityPacketActivityListRefreshRequestHandler.HandlePacket(connection, reader.Span, serverType),
+            ActivityJoinRequest.PacketNumber => ActivityPacketJoinActivityRequestHandler.HandlePacket(connection, reader.Span, serverType),
+            ActivityListRefreshRequest.PacketNumber => ActivityPacketActivityListRefreshRequestHandler.HandlePacket(connection, reader.Span, serverType),
             _ => false
         };
     }

@@ -187,6 +187,8 @@ in RequestName 6
   Name text
 in PerformTrick 7
   TrickId i32
+in TrickGestureResult 8
+  TrickId i32
 in Equip 11
   Unequip bool
   EquipmentSlotId i32
@@ -206,6 +208,11 @@ in UtilityGroom 18
 in UtilityFeed 19
   PetId i32
   Unknown1 i32 # second i32 is not known
+in TactileNotify 22
+  Mode i32
+  Unknown1 i32 # always 3 in the code and in all 76 recorded packets; meaning not known
+  DurationMs i32
+  Distance i32 # accumulated mouse movement over that time; unit not known
 in UiMode 24
   Mode i32
 in InWater 28
@@ -214,6 +221,9 @@ in InWater 28
 family PlayerUpdate i16 35 i16
 in RequestStripEffect 33
   TagId i32
+in ItemDefinitionRequest 34
+  ItemDefinitionId i32
+  ItemDescription blob # the client always leaves it empty
 
 family Ability i16 36 i16
 in StartRequest 10
@@ -248,22 +258,22 @@ record PurchaseOrderLine
   StoreId i32
   Quantity i32
   Tint text
-  Unknown1 text
+  Unknown1 text # colour-number text; code gives no better meaning
 
 record PurchaseOrder
-  Unknown1 text
-  Unknown2 text
+  Unknown1 text # code gives no better meaning
+  Unknown2 text # code gives no better meaning
   OrderTrackingId i32
-  Unknown3 text
+  Unknown3 text # code gives no better meaning
   CouponCode text
-  Unknown4 text
-  Unknown5 text
+  Unknown4 text # code gives no better meaning
+  Unknown5 text # code gives no better meaning
   Lines PurchaseOrderLine[]
 
 family InGamePurchase i16 66 i16
 in PreviewOrder 1
   Order PurchaseOrder
-  Unknown1 text
+  Unknown1 text # code gives no better meaning
 in PlaceOrder 3
   Order PurchaseOrder
 in CurrencyCodesRequest 16
@@ -393,7 +403,17 @@ in Payload 14
   GroupId i32
   Data blob
 
+family Activity i16 167 u8 1 u8
+in JoinRequest 2
+  ActivityId i32
+  Unknown1 i32 # meaning not known; copied from the connection object
+in ListRefreshRequest 4
+
 alone
+in GameTimeSync i16 52
+  UnixTime i64
+  TimeScale i32 # client always sends 0 here; only the server's answer carries a value (clock speed: 8 game seconds per real second)
+  Unknown1 u8 # meaning not known; the client always sends 0 and the server answers 0
 in WorldTeleportRequest i16 58
   TargetEntityId u64
 in SetLocale i16 88

@@ -61,7 +61,7 @@ public static class PacketTunneledClientPacketHandler
             BaseAbilityPacket.OpCode => BaseAbilityPacketHandler.HandlePacket(connection, reader),
             InventoryEquippedRemove.FamilyNumber => BaseInventoryPacketHandler.HandlePacket(connection, reader),
             BaseTradePacket.OpCode => BaseTradePacketHandler.HandlePacket(connection, packetTunneledClientPacket.Payload),
-            PacketGameTimeSync.OpCode => PacketGameTimeSyncHandler.HandlePacket(connection, packetTunneledClientPacket.Payload),
+            GameTimeSync.PacketNumber => PacketGameTimeSyncHandler.HandlePacket(connection, packetTunneledClientPacket.Payload),
             PacketBaseInGamePurchase.OpCode => PacketBaseInGamePurchaseHandler.HandlePacket(connection, reader),
             AnnouncementDataSendPacket.OpCode => AnnouncementBasePacketHandler.HandlePacket(connection, reader),
             BaseQuickChatPacket.OpCode => BaseQuickChatPacketHandler.HandlePacket(connection, reader),

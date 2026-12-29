@@ -4,6 +4,8 @@ using System.Collections.Generic;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Game;
 using Sanctuary.Game.Entities;
 using Sanctuary.Game.Helpers;
@@ -32,17 +34,17 @@ public static class PlayerUpdatePacketItemDefinitionRequestHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!PlayerUpdatePacketItemDefinitionRequest.TryDeserialize(data, out var playerUpdatePacketItemDefinitionRequest))
+        if (!PlayerUpdateItemDefinitionRequest.TryRead(data, out var playerUpdatePacketItemDefinitionRequest))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(PlayerUpdatePacketItemDefinitionRequest));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(PlayerUpdateItemDefinitionRequest));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(PlayerUpdatePacketItemDefinitionRequest), playerUpdatePacketItemDefinitionRequest);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(PlayerUpdateItemDefinitionRequest), playerUpdatePacketItemDefinitionRequest);
 
-        if (!_resourceManager.ClientItemDefinitions.TryGetValue(playerUpdatePacketItemDefinitionRequest.Id, out var clientItemDefinition))
+        if (!_resourceManager.ClientItemDefinitions.TryGetValue(playerUpdatePacketItemDefinitionRequest.ItemDefinitionId, out var clientItemDefinition))
         {
-            _logger.LogWarning("Received request for unknown item definition. Id: {id}", playerUpdatePacketItemDefinitionRequest.Id);
+            _logger.LogWarning("Received request for unknown item definition. Id: {id}", playerUpdatePacketItemDefinitionRequest.ItemDefinitionId);
             return true;
         }
 

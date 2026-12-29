@@ -150,10 +150,6 @@ public sealed class PacketOpCodeGuardTests
             Wire(w => { w.Write(PacketClientInitializationDetails.OpCode); w.Write(-300); }),
             sizeof(short)),
 
-        [nameof(PacketGameTimeSync)] = Standalone<PacketGameTimeSync>(PacketGameTimeSync.TryDeserialize,
-            new PacketGameTimeSync { Time = 1, ServerRate = 1 }.Serialize(),
-            sizeof(short)),
-
         [nameof(PlayerUpdatePacketCameraUpdate)] = Standalone<PlayerUpdatePacketCameraUpdate>(PlayerUpdatePacketCameraUpdate.TryDeserialize,
             Wire(w => { w.Write(PlayerUpdatePacketCameraUpdate.OpCode); w.Write(Vector4.One, true); w.Write(Quaternion.Identity, true); }),
             sizeof(short)),
@@ -188,10 +184,10 @@ public sealed class PacketOpCodeGuardTests
     [TestMethod]
     public void EveryChangedGuardHasARow()
     {
-        // 10 families with a sub-opcode and 18 packets with only an opcode. The packets that moved to Evergrove.Packets
+        // 10 families with a sub-opcode and 17 packets with only an opcode. The packets that moved to Evergrove.Packets
         // have no row here: ClientPacketsTests checks their numbers.
         Assert.AreEqual(10, FamilyCases.Count());
-        Assert.AreEqual(28, Cases.Count);
+        Assert.AreEqual(27, Cases.Count);
     }
 
     [TestMethod]

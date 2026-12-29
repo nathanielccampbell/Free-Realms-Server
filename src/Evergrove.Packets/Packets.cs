@@ -2510,6 +2510,40 @@ public sealed record PetPerformTrick(int TrickId) : IClientPacket<PetPerformTric
     }
 }
 
+public sealed record PetTrickGestureResult(int TrickId) : IClientPacket<PetTrickGestureResult>
+{
+    public const short FamilyNumber = 53;
+
+    public const byte PacketNumber = 8;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out PetTrickGestureResult? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U8(out byte packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int trickId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new PetTrickGestureResult(trickId);
+        return true;
+    }
+}
+
 public sealed record PetEquip(bool Unequip, int EquipmentSlotId, int ItemId) : IClientPacket<PetEquip>
 {
     public const short FamilyNumber = 53;
@@ -2725,6 +2759,55 @@ public sealed record PetUtilityFeed(int PetId, int Unknown1) : IClientPacket<Pet
     }
 }
 
+public sealed record PetTactileNotify(int Mode, int Unknown1, int DurationMs, int Distance) : IClientPacket<PetTactileNotify>
+{
+    public const short FamilyNumber = 53;
+
+    public const byte PacketNumber = 22;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out PetTactileNotify? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U8(out byte packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int mode))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int unknown1))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int durationMs))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int distance))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new PetTactileNotify(mode, unknown1, durationMs, distance);
+        return true;
+    }
+}
+
 public sealed record PetUiMode(int Mode) : IClientPacket<PetUiMode>
 {
     public const short FamilyNumber = 53;
@@ -2823,6 +2906,46 @@ public sealed record PlayerUpdateRequestStripEffect(int TagId) : IClientPacket<P
             return false;
         }
         packet = new PlayerUpdateRequestStripEffect(tagId);
+        return true;
+    }
+}
+
+public sealed record PlayerUpdateItemDefinitionRequest(int ItemDefinitionId, byte[] ItemDescription) : IClientPacket<PlayerUpdateItemDefinitionRequest>
+{
+    public const short FamilyNumber = 35;
+
+    public const short PacketNumber = 34;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out PlayerUpdateItemDefinitionRequest? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int itemDefinitionId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Blob(out ReadOnlySpan<byte> itemDescriptionSpan))
+        {
+            packet = null;
+            return false;
+        }
+        byte[] itemDescription = itemDescriptionSpan.ToArray();
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new PlayerUpdateItemDefinitionRequest(itemDefinitionId, itemDescription);
         return true;
     }
 }
@@ -4236,6 +4359,125 @@ public sealed record MiniGamePayload(int StateId, int GameId, int GroupId, byte[
             return false;
         }
         packet = new MiniGamePayload(stateId, gameId, groupId, data_);
+        return true;
+    }
+}
+
+public sealed record ActivityJoinRequest(int ActivityId, int Unknown1) : IClientPacket<ActivityJoinRequest>
+{
+    public const short FamilyNumber = 167;
+
+    public const byte GroupNumber = 1;
+
+    public const byte PacketNumber = 2;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out ActivityJoinRequest? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U8(out byte groupNumber) || groupNumber != GroupNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U8(out byte packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int activityId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int unknown1))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new ActivityJoinRequest(activityId, unknown1);
+        return true;
+    }
+}
+
+public sealed record ActivityListRefreshRequest : IClientPacket<ActivityListRefreshRequest>
+{
+    public const short FamilyNumber = 167;
+
+    public const byte GroupNumber = 1;
+
+    public const byte PacketNumber = 4;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out ActivityListRefreshRequest? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U8(out byte groupNumber) || groupNumber != GroupNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U8(out byte packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new ActivityListRefreshRequest();
+        return true;
+    }
+}
+
+public sealed record GameTimeSync(long UnixTime, int TimeScale, byte Unknown1) : IClientPacket<GameTimeSync>
+{
+    public const short PacketNumber = 52;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out GameTimeSync? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I64(out long unixTime))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int timeScale))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U8(out byte unknown1))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new GameTimeSync(unixTime, timeScale, unknown1);
         return true;
     }
 }

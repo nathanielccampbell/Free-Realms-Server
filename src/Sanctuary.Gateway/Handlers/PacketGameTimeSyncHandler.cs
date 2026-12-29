@@ -3,6 +3,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
 
@@ -24,19 +26,20 @@ public static class PacketGameTimeSyncHandler
 
     public static bool HandlePacket(GatewayConnection connection, Span<byte> data)
     {
-        if (!PacketGameTimeSync.TryDeserialize(data, out var packet))
+        if (!GameTimeSync.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(PacketGameTimeSync));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(GameTimeSync));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(PacketGameTimeSync), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(GameTimeSync), packet);
 
-        packet.Time = ServerRate * (DateTimeOffset.UtcNow.ToUnixTimeSeconds() - GameTimeEpoch);
-        packet.ServerRate = ServerRate;
-        packet.UseClientTime = false;
-
-        connection.SendTunneled(packet);
+        connection.SendTunneled(new PacketGameTimeSync
+        {
+            Time = ServerRate * (DateTimeOffset.UtcNow.ToUnixTimeSeconds() - GameTimeEpoch),
+            ServerRate = ServerRate,
+            UseClientTime = false
+        });
 
         return true;
     }

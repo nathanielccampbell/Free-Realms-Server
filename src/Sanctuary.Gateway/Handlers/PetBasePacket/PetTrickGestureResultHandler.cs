@@ -3,6 +3,8 @@ using System;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
 
@@ -21,7 +23,7 @@ public static class PetTrickGestureResultHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!PetTrickGestureResult.TryDeserialize(data, out var petTrickGestureResult))
+        if (!PetTrickGestureResult.TryRead(data, out var petTrickGestureResult))
         {
             _logger.LogError("Failed to deserialize {packet}.", nameof(PetTrickGestureResult));
             return false;
