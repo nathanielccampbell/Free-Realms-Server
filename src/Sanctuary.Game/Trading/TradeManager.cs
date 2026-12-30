@@ -460,7 +460,19 @@ public sealed class TradeManager : ITradeManager, IDisposable
                 actions,
                 player,
                 BaseTradePacket.CreateUpdateItemCount(session.Id, revision, isSelf: true, itemGuid, 0));
-            QueueSend(actions, other, BaseTradePacket.CreateItemRemoved(session.Id, revision, itemGuid));
+
+            // The count takes the item out of the partner's window and gives them the new revision. ItemRemoved only shows
+            // them a line that names the item.
+            QueueSend(
+                actions,
+                other,
+                BaseTradePacket.CreateUpdateItemCount(session.Id, revision, isSelf: false, itemGuid, 0));
+
+            if (player.Items.FirstOrDefault(candidate => candidate.Id == itemGuid) is { } removed
+                && _resourceManager.ClientItemDefinitions.TryGetValue(removed.Definition, out ClientItemDefinition? definition))
+            {
+                QueueSend(actions, other, BaseTradePacket.CreateItemRemoved(session.Id, definition.Icon.Id, definition.NameId));
+            }
         }
         else if (previousCount == 0)
         {

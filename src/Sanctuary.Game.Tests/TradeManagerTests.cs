@@ -10,6 +10,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Sanctuary.Core.IO;
 using Sanctuary.Game.Entities;
 using Sanctuary.Game.Helpers;
+using Sanctuary.Game.Resources;
 using Sanctuary.Game.Trading;
 using Sanctuary.Game.Zones;
 using Sanctuary.Packet;
@@ -331,6 +332,45 @@ public sealed class TradeManagerTests
     }
 
     [TestMethod]
+    public void TakingAnItemOut_ClearsItFromThePartnersWindowToo()
+    {
+        const int apple = 7;
+        var definitions = new ClientItemDefinitionCollection(NullLogger.Instance);
+        definitions.TryAdd(1, new ClientItemDefinition
+        {
+            Id = 1, Type = 1, NameId = 555, Icon = new IconData { Id = 444 }, ModelName = "", TextureAlias = "", TintAlias = ""
+        });
+        var resources = DispatchProxy.Create<IResourceManager, OnlyItems>();
+        ((OnlyItems)(object)resources).Definitions = definitions;
+        _alice.Items.Add(new ClientItem { Id = apple, Definition = 1, Count = 3 });
+
+        using var trades = new TradeManager(
+            NullLogger<TradeManager>.Instance, resources, DispatchProxy.Create<ITradeCommitter, Unused>(), _mainLoop, timeProvider: _clock)
+        {
+            PacketSink = (player, packet) => _sent.Add((player, packet)),
+            RunExternalActionsInline = true
+        };
+
+        trades.RequestTrade(_alice, _bob);
+        int id = trades.PendingSessionIdOf(_alice)!.Value;
+        trades.HandleClientCommand(_bob, new TradeInviteReplyCommand(id, Accepted: true));
+        trades.HandleClientCommand(_alice, new TradeOfferItemCommand(id, apple, 2));
+        _sent.Clear();
+
+        trades.HandleClientCommand(_alice, new TradeOfferItemCommand(id, apple, 0));
+
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                Convert.ToHexString(BaseTradePacket.CreateUpdateItemCount(id, 3, isSelf: false, apple, 0)),
+                Convert.ToHexString(BaseTradePacket.CreateItemRemoved(id, 444, 555))
+            },
+            TradePayloads(_bob).Select(Convert.ToHexString).ToArray(),
+            "Bob's window drops the item, and a line tells him which.");
+        Assert.IsTrue(Received(_alice, BaseTradePacket.CreateUpdateItemCount(id, 3, isSelf: true, apple, 0)));
+    }
+
+    [TestMethod]
     public void TheCommitter_SavesOnTheCallersThread()
     {
         var committer = new TradeCommitter(
@@ -419,6 +459,14 @@ public sealed class TradeManagerTests
             Threads.Add(Environment.CurrentManagedThreadId);
             return new(TradeCommitResult.Success);
         }
+    }
+
+    public class OnlyItems : DispatchProxy
+    {
+        internal ClientItemDefinitionCollection Definitions { get; set; } = null!;
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) =>
+            targetMethod?.Name == "get_ClientItemDefinitions" ? Definitions : throw new NotSupportedException(targetMethod?.Name);
     }
 
     /// <summary>The item and database side, which no request test reaches.</summary>

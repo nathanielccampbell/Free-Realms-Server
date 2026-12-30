@@ -203,13 +203,17 @@ public static class BaseTradePacket
         return Serialize(SubOpCode.Confirm, writer => writer.Write(sessionId));
     }
 
-    public static byte[] CreateItemRemoved(int sessionId, int revision, int itemId)
+    /// <summary>
+    /// A line for the partner that names an item taken out of the offer. The client only shows it: the item leaves their
+    /// window with <see cref="CreateUpdateItemCount"/> and a count of 0.
+    /// </summary>
+    public static byte[] CreateItemRemoved(int sessionId, int iconId, int nameId)
     {
         return Serialize(SubOpCode.ItemRemoved, writer =>
         {
             writer.Write(sessionId);
-            writer.Write(revision);
-            writer.Write(itemId);
+            writer.Write(iconId);
+            writer.Write(nameId);
         });
     }
 
