@@ -56,11 +56,10 @@ public sealed class TradeCommitter : ITradeCommitter
                 "A trade participant disconnected or started zoning before commit."));
         }
 
-        // Connection mutation guards are thread-affine. Run the complete frozen
-        // transaction synchronously on a worker so no await can change threads.
-        return new ValueTask<TradeCommitResult>(Task.Run(
-            () => Commit(request, cancellationToken),
-            CancellationToken.None));
+        // On the caller's thread, which is the main loop (TradeManager posts it there). The connection guards below keep
+        // both players connected, but no packet handler takes them: a sale handled beside this transfer could read a
+        // balance before it and write it back after it. Handlers run on the main loop too, so none can.
+        return ValueTask.FromResult(Commit(request, cancellationToken));
     }
 
     private TradeCommitResult Commit(TradeCommitRequest request, CancellationToken cancellationToken)

@@ -27,6 +27,7 @@ public class GatewayService : BackgroundService
     private readonly LoginClient _client;
     private readonly GatewayServer _server;
     private readonly IZoneManager _zoneManager;
+    private readonly MainLoop _mainLoop;
     private readonly GatewayServerOptions _options;
     private readonly IServiceProvider _serviceProvider;
     private readonly IResourceManager _resourceManager;
@@ -42,6 +43,7 @@ public class GatewayService : BackgroundService
         GatewayServer server,
         IOptions<GatewayServerOptions> options,
         IZoneManager zoneManager,
+        MainLoop mainLoop,
         IServiceProvider serviceProvider,
         IResourceManager resourceManager,
         IScriptManager scriptManager,
@@ -55,6 +57,7 @@ public class GatewayService : BackgroundService
         _server = server;
         _options = options.Value;
         _zoneManager = zoneManager;
+        _mainLoop = mainLoop;
         _serviceProvider = serviceProvider;
         _resourceManager = resourceManager;
         _scriptManager = scriptManager;
@@ -223,6 +226,7 @@ public class GatewayService : BackgroundService
                 var hadData = false;
                 hadData |= _server.GiveTime();
                 hadData |= _client.GiveTime();
+                hadData |= _mainLoop.RunPosted();
 
                 // Fishing's bite timers, the match-three clocks, and the pet requests and zone moves that wait their
                 // turn, here on the packet thread like everything else that touches a player's items or moves them.

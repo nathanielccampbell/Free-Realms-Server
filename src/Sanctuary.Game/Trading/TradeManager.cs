@@ -34,6 +34,7 @@ public sealed class TradeManager : ITradeManager, IDisposable
     private readonly ILogger<TradeManager> _logger;
     private readonly IResourceManager _resourceManager;
     private readonly ITradeCommitter _committer;
+    private readonly MainLoop _mainLoop;
     private readonly TradeOptions _options;
     private readonly TimeProvider _timeProvider;
     private readonly ITimer _cleanupTimer;
@@ -50,16 +51,19 @@ public sealed class TradeManager : ITradeManager, IDisposable
         ILogger<TradeManager> logger,
         IResourceManager resourceManager,
         ITradeCommitter committer,
+        MainLoop mainLoop,
         TradeOptions? options = null,
         TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(logger);
         ArgumentNullException.ThrowIfNull(resourceManager);
         ArgumentNullException.ThrowIfNull(committer);
+        ArgumentNullException.ThrowIfNull(mainLoop);
 
         _logger = logger;
         _resourceManager = resourceManager;
         _committer = committer;
+        _mainLoop = mainLoop;
         _options = options ?? new TradeOptions();
         _timeProvider = timeProvider ?? TimeProvider.System;
 
@@ -694,7 +698,8 @@ public sealed class TradeManager : ITradeManager, IDisposable
                 new Dictionary<int, int>(session.InviteeOffer.Items),
                 session.InviteeOffer.Coins));
 
-        actions.Add(() => _ = Task.Run(() => CommitDetachedAsync(session, request)));
+        // On the main loop, so no packet that changes either player's items or coins is handled during the transfer.
+        actions.Add(() => _mainLoop.Post(() => _ = CommitDetachedAsync(session, request)));
     }
 
     private async Task CommitDetachedAsync(TradeSession session, TradeCommitRequest request)

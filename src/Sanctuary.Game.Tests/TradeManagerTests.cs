@@ -30,6 +30,7 @@ public sealed class TradeManagerTests
     private const byte ClearsRequestMessage = 8;
 
     private readonly ManualClock _clock = new();
+    private readonly MainLoop _mainLoop = new(NullLogger<MainLoop>.Instance);
     private readonly List<(Player Player, ISerializablePacket Packet)> _sent = [];
     private readonly IZone _zone = DispatchProxy.Create<IZone, QuestWorld.EmptyZone>();
     private TradeManager _trades = null!;
@@ -44,6 +45,7 @@ public sealed class TradeManagerTests
             NullLogger<TradeManager>.Instance,
             DispatchProxy.Create<IResourceManager, Unused>(),
             DispatchProxy.Create<ITradeCommitter, Unused>(),
+            _mainLoop,
             timeProvider: _clock)
         {
             PacketSink = (player, packet) => _sent.Add((player, packet)),
@@ -292,8 +294,54 @@ public sealed class TradeManagerTests
             NullLogger<TradeManager>.Instance,
             DispatchProxy.Create<IResourceManager, Unused>(),
             DispatchProxy.Create<ITradeCommitter, Unused>(),
+            _mainLoop,
             new TradeOptions { MaximumPendingInvitesPerTarget = 0 },
             _clock));
+    }
+
+    [TestMethod]
+    public void AnAcceptedTrade_IsSavedOnTheMainLoop_NotBesideThePacketsItHandles()
+    {
+        var committer = new RecordingCommitter();
+        using var trades = new TradeManager(
+            NullLogger<TradeManager>.Instance, DispatchProxy.Create<IResourceManager, Unused>(), committer, _mainLoop, timeProvider: _clock)
+        {
+            PacketSink = (player, packet) => _sent.Add((player, packet)),
+            RunExternalActionsInline = true
+        };
+
+        trades.RequestTrade(_alice, _bob);
+        int id = trades.PendingSessionIdOf(_alice)!.Value;
+        trades.HandleClientCommand(_bob, new TradeInviteReplyCommand(id, Accepted: true));
+        trades.HandleClientCommand(_alice, new TradeLockCommand(id, 1, Locked: true));
+        trades.HandleClientCommand(_bob, new TradeLockCommand(id, 1, Locked: true));
+        _clock.Advance(TimeSpan.FromSeconds(10));
+        trades.HandleClientCommand(_alice, new TradeAcceptCommand(id, 1));
+        trades.HandleClientCommand(_bob, new TradeAcceptCommand(id, 1));
+
+        Thread.Sleep(50);
+        Assert.IsEmpty(committer.Threads, "Nothing is saved until the main loop gets to it.");
+        Assert.IsFalse(trades.CanTrade(_alice, _cara), "Both stay busy until then.");
+
+        Assert.IsTrue(_mainLoop.RunPosted());
+        CollectionAssert.AreEqual(new[] { Environment.CurrentManagedThreadId }, committer.Threads);
+        Assert.IsTrue(Received(_alice, BaseTradePacket.CreateEndSession(id)));
+        Assert.IsTrue(Received(_bob, BaseTradePacket.CreateEndSession(id)));
+        Assert.IsTrue(trades.CanTrade(_alice, _cara));
+    }
+
+    [TestMethod]
+    public void TheCommitter_SavesOnTheCallersThread()
+    {
+        var committer = new TradeCommitter(
+            null!, DispatchProxy.Create<IResourceManager, Unused>(), NullLogger<TradeCommitter>.Instance, new TradeOptions());
+
+        // The same player on both sides is refused at once. What matters is that the answer is there when the call returns.
+        var party = new TradeCommitParty(_alice, new Dictionary<int, int>(), 0);
+        var commit = committer.CommitAsync(new TradeCommitRequest(party, party));
+
+        Assert.IsTrue(commit.IsCompletedSuccessfully);
+        Assert.AreEqual(TradeCommitFailureKind.InvalidRequest, commit.Result.FailureKind);
     }
 
     private Player NewPlayer(ulong id, string name)
@@ -359,6 +407,17 @@ public sealed class TradeManagerTests
             }
 
             public System.Threading.Tasks.ValueTask DisposeAsync() => default;
+        }
+    }
+
+    private sealed class RecordingCommitter : ITradeCommitter
+    {
+        public List<int> Threads { get; } = [];
+
+        public System.Threading.Tasks.ValueTask<TradeCommitResult> CommitAsync(TradeCommitRequest request, CancellationToken cancellationToken = default)
+        {
+            Threads.Add(Environment.CurrentManagedThreadId);
+            return new(TradeCommitResult.Success);
         }
     }
 
