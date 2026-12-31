@@ -371,17 +371,132 @@ public sealed class TradeManagerTests
     }
 
     [TestMethod]
+    [DataRow(2, 0, 0, DisplayName = "Another item, before anyone locks")]
+    [DataRow(1, 5, 0, DisplayName = "Another colour, before anyone locks")]
+    [DataRow(2, 0, 1, DisplayName = "Another item, once both have locked")]
+    [DataRow(2, 0, 2, DisplayName = "Another item, once one has accepted")]
+    public void AnOfferedStackThatBecameAnotherItem_EndsTheTrade(int definition, int tint, int after)
+    {
+        var committer = new RecordingCommitter();
+        using var trades = TradesWithItems(committer);
+        int id = OfferApple(trades);
+
+        for (int step = 0; step <= 3; step++)
+        {
+            // Sold and replaced: the new item gets the id of the one that is gone.
+            if (step == after)
+            {
+                _alice.Items.Clear();
+                _alice.Items.Add(new ClientItem { Id = Apple, Definition = definition, Tint = tint, Count = 3 });
+            }
+
+            if (step == 0)
+            {
+                trades.HandleClientCommand(_alice, new TradeLockCommand(id, 2, Locked: true));
+                trades.HandleClientCommand(_bob, new TradeLockCommand(id, 2, Locked: true));
+                _clock.Advance(TimeSpan.FromSeconds(10));
+            }
+            else if (step == 1)
+                trades.HandleClientCommand(_bob, new TradeAcceptCommand(id, 2));
+            else if (step == 2)
+                trades.HandleClientCommand(_alice, new TradeAcceptCommand(id, 2));
+        }
+
+        _mainLoop.RunPosted();
+        Assert.IsEmpty(committer.Threads, "Nothing may be saved.");
+        Assert.IsTrue(Received(_bob, BaseTradePacket.CreateEndSession(id)));
+        Assert.IsTrue(trades.CanTrade(_alice, _bob));
+    }
+
+    [TestMethod]
+    public void AnUnchangedOffer_StillGoesThrough()
+    {
+        var committer = new RecordingCommitter();
+        using var trades = TradesWithItems(committer);
+        int id = OfferApple(trades);
+
+        trades.HandleClientCommand(_alice, new TradeLockCommand(id, 2, Locked: true));
+        trades.HandleClientCommand(_bob, new TradeLockCommand(id, 2, Locked: true));
+        _clock.Advance(TimeSpan.FromSeconds(10));
+        trades.HandleClientCommand(_bob, new TradeAcceptCommand(id, 2));
+        trades.HandleClientCommand(_alice, new TradeAcceptCommand(id, 2));
+
+        _mainLoop.RunPosted();
+        Assert.HasCount(1, committer.Threads);
+        Assert.AreEqual(new OfferedKind(1, 0), committer.Last!.First.OfferedKinds[Apple]);
+    }
+
+    [TestMethod]
+    public void AStackThatBecameAnotherItem_CantBeRaised_OnlyTakenOut()
+    {
+        using var trades = TradesWithItems(new RecordingCommitter());
+        int id = OfferApple(trades);
+        _alice.Items.Clear();
+        _alice.Items.Add(new ClientItem { Id = Apple, Definition = 2, Count = 3 });
+        _sent.Clear();
+
+        trades.HandleClientCommand(_alice, new TradeOfferItemCommand(id, Apple, 3));
+        Assert.IsEmpty(TradePayloads(_bob), "Bob's window would still show the first item.");
+
+        trades.HandleClientCommand(_alice, new TradeOfferItemCommand(id, Apple, 0));
+        Assert.IsTrue(Received(_bob, BaseTradePacket.CreateUpdateItemCount(id, 3, isSelf: false, Apple, 0)));
+    }
+
+    [TestMethod]
+    public void OfferedKinds_MatchOnlyTheSameItemInTheSameColour()
+    {
+        _alice.Items.Add(new ClientItem { Id = Apple, Definition = 1, Tint = 5, Count = 1 });
+        var items = new Dictionary<int, int> { [Apple] = 1 };
+
+        Assert.IsTrue(OfferedKind.AllMatch(_alice, items, new Dictionary<int, OfferedKind> { [Apple] = new(1, 5) }));
+        Assert.IsFalse(OfferedKind.AllMatch(_alice, items, new Dictionary<int, OfferedKind> { [Apple] = new(2, 5) }));
+        Assert.IsFalse(OfferedKind.AllMatch(_alice, items, new Dictionary<int, OfferedKind> { [Apple] = new(1, 6) }));
+        Assert.IsFalse(OfferedKind.AllMatch(_alice, items, new Dictionary<int, OfferedKind>()), "Unknown is not a match.");
+        Assert.IsFalse(OfferedKind.AllMatch(_bob, items, new Dictionary<int, OfferedKind> { [Apple] = new(1, 5) }), "Gone is not a match.");
+    }
+
+    [TestMethod]
     public void TheCommitter_SavesOnTheCallersThread()
     {
         var committer = new TradeCommitter(
             null!, DispatchProxy.Create<IResourceManager, Unused>(), NullLogger<TradeCommitter>.Instance, new TradeOptions());
 
         // The same player on both sides is refused at once. What matters is that the answer is there when the call returns.
-        var party = new TradeCommitParty(_alice, new Dictionary<int, int>(), 0);
+        var party = new TradeCommitParty(_alice, new Dictionary<int, int>(), new Dictionary<int, OfferedKind>(), 0);
         var commit = committer.CommitAsync(new TradeCommitRequest(party, party));
 
         Assert.IsTrue(commit.IsCompletedSuccessfully);
         Assert.AreEqual(TradeCommitFailureKind.InvalidRequest, commit.Result.FailureKind);
+    }
+
+    private const int Apple = 7;
+
+    /// <summary>Items 1 and 2 exist, and Alice has three of item 1.</summary>
+    private TradeManager TradesWithItems(ITradeCommitter committer)
+    {
+        var definitions = new ClientItemDefinitionCollection(NullLogger.Instance);
+        for (int definition = 1; definition <= 2; definition++)
+            definitions.TryAdd(definition, new ClientItemDefinition { Id = definition, Type = 1, ModelName = "", TextureAlias = "", TintAlias = "" });
+
+        var resources = DispatchProxy.Create<IResourceManager, OnlyItems>();
+        ((OnlyItems)(object)resources).Definitions = definitions;
+        _alice.Items.Add(new ClientItem { Id = Apple, Definition = 1, Count = 3 });
+
+        return new TradeManager(NullLogger<TradeManager>.Instance, resources, committer, _mainLoop, timeProvider: _clock)
+        {
+            PacketSink = (player, packet) => _sent.Add((player, packet)),
+            RunExternalActionsInline = true
+        };
+    }
+
+    /// <summary>Alice and Bob trade, and Alice offers two apples: revision 2.</summary>
+    private int OfferApple(TradeManager trades)
+    {
+        trades.RequestTrade(_alice, _bob);
+        int id = trades.PendingSessionIdOf(_alice)!.Value;
+        trades.HandleClientCommand(_bob, new TradeInviteReplyCommand(id, Accepted: true));
+        trades.HandleClientCommand(_alice, new TradeOfferItemCommand(id, Apple, 2));
+        return id;
     }
 
     private Player NewPlayer(ulong id, string name)
@@ -453,10 +568,12 @@ public sealed class TradeManagerTests
     private sealed class RecordingCommitter : ITradeCommitter
     {
         public List<int> Threads { get; } = [];
+        public TradeCommitRequest? Last { get; private set; }
 
         public System.Threading.Tasks.ValueTask<TradeCommitResult> CommitAsync(TradeCommitRequest request, CancellationToken cancellationToken = default)
         {
             Threads.Add(Environment.CurrentManagedThreadId);
+            Last = request;
             return new(TradeCommitResult.Success);
         }
     }

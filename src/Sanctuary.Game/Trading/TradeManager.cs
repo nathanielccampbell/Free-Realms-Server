@@ -427,6 +427,7 @@ public sealed class TradeManager : ITradeManager, IDisposable
         {
             if (!TryGetTradeableItem(player, itemGuid, out item, out int availableCount)
                 || resultingCount > availableCount
+                || (previousCount > 0 && !offer.Kinds[itemGuid].Matches(item))
                 || (previousCount == 0 && offer.Items.Count >= _options.MaximumDistinctItemsPerPlayer))
             {
                 QueueSend(actions, player, BaseTradePacket.CreateMessage(TradeMessageCode.OwnItemInvalid));
@@ -445,10 +446,12 @@ public sealed class TradeManager : ITradeManager, IDisposable
         if (resultingCount == 0)
         {
             offer.Items.Remove(itemGuid);
+            offer.Kinds.Remove(itemGuid);
         }
         else
         {
             offer.Items[itemGuid] = resultingCount;
+            offer.Kinds[itemGuid] = new OfferedKind(item!.Definition, item.Tint);
         }
 
         int revision = AdvanceRevision(session);
@@ -704,10 +707,12 @@ public sealed class TradeManager : ITradeManager, IDisposable
             new TradeCommitParty(
                 session.Inviter,
                 new Dictionary<int, int>(session.InviterOffer.Items),
+                new Dictionary<int, OfferedKind>(session.InviterOffer.Kinds),
                 session.InviterOffer.Coins),
             new TradeCommitParty(
                 session.Invitee,
                 new Dictionary<int, int>(session.InviteeOffer.Items),
+                new Dictionary<int, OfferedKind>(session.InviteeOffer.Kinds),
                 session.InviteeOffer.Coins));
 
         // On the main loop, so no packet that changes either player's items or coins is handled during the transfer.
@@ -873,7 +878,8 @@ public sealed class TradeManager : ITradeManager, IDisposable
     {
         if (offer.Coins < 0
             || offer.Coins > player.Coins
-            || offer.Items.Count > _options.MaximumDistinctItemsPerPlayer)
+            || offer.Items.Count > _options.MaximumDistinctItemsPerPlayer
+            || !OfferedKind.AllMatch(player, offer.Items, offer.Kinds))
         {
             return false;
         }
@@ -1492,6 +1498,7 @@ public sealed class TradeManager : ITradeManager, IDisposable
     private sealed class TradeOffer
     {
         internal Dictionary<int, int> Items { get; } = [];
+        internal Dictionary<int, OfferedKind> Kinds { get; } = [];
         internal int Coins { get; set; }
         internal bool Locked { get; set; }
         internal bool Accepted { get; set; }

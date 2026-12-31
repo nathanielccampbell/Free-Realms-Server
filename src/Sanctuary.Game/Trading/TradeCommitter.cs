@@ -68,6 +68,8 @@ public sealed class TradeCommitter : ITradeCommitter
             || request.Second?.Player is not Player secondPlayer
             || request.First.OfferedItems is null
             || request.Second.OfferedItems is null
+            || request.First.OfferedKinds is null
+            || request.Second.OfferedKinds is null
             || ReferenceEquals(firstPlayer, secondPlayer)
             || firstPlayer.Guid == secondPlayer.Guid
             || request.First.OfferedItems.Count > _options.MaximumDistinctItemsPerPlayer
@@ -134,6 +136,18 @@ public sealed class TradeCommitter : ITradeCommitter
             return TradeCommitResult.Fail(
                 TradeCommitFailureKind.ParticipantChanged,
                 "A trade participant left the shared world context.");
+        }
+
+        // The snapshots below hold the database to these same stacks.
+        foreach (TradeCommitParty party in new[] { request.First, request.Second })
+        {
+            if (!OfferedKind.AllMatch(party.Player, party.OfferedItems, party.OfferedKinds))
+            {
+                return TradeCommitResult.Fail(
+                    TradeCommitFailureKind.InventoryMismatch,
+                    "An offered stack is not the item that was offered.",
+                    party.PlayerGuid);
+            }
         }
 
         TradeTransferPlan? transferPlan = null;
