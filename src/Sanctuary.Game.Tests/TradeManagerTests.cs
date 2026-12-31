@@ -375,7 +375,7 @@ public sealed class TradeManagerTests
     [DataRow(1, 5, 0, DisplayName = "Another colour, before anyone locks")]
     [DataRow(2, 0, 1, DisplayName = "Another item, once both have locked")]
     [DataRow(2, 0, 2, DisplayName = "Another item, once one has accepted")]
-    public void AnOfferedStackThatBecameAnotherItem_EndsTheTrade(int definition, int tint, int after)
+    public void AnOfferedStackThatBecameAnotherItem_IsNeverSaved(int definition, int tint, int after)
     {
         var committer = new RecordingCommitter();
         using var trades = TradesWithItems(committer);
@@ -404,8 +404,11 @@ public sealed class TradeManagerTests
 
         _mainLoop.RunPosted();
         Assert.IsEmpty(committer.Threads, "Nothing may be saved.");
-        Assert.IsTrue(Received(_bob, BaseTradePacket.CreateEndSession(id)));
-        Assert.IsTrue(trades.CanTrade(_alice, _bob));
+
+        // Before the locks, Alice's own lock is refused and the trade stays open, so she can take the item out. After them it ends.
+        Assert.AreEqual(after > 0, Received(_bob, BaseTradePacket.CreateUpdateLock(id, locked: true)));
+        Assert.AreEqual(after > 0, Received(_bob, BaseTradePacket.CreateEndSession(id)));
+        Assert.AreEqual(after > 0, trades.CanTrade(_alice, _bob));
     }
 
     [TestMethod]
