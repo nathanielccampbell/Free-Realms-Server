@@ -34,6 +34,7 @@ public sealed class TradeManager : ITradeManager, IDisposable
     private readonly ILogger<TradeManager> _logger;
     private readonly IResourceManager _resourceManager;
     private readonly ITradeCommitter _committer;
+    private readonly MainLoop _mainLoop;
     private readonly TradeOptions _options;
     private readonly TimeProvider _timeProvider;
     private readonly ITimer _cleanupTimer;
@@ -50,16 +51,19 @@ public sealed class TradeManager : ITradeManager, IDisposable
         ILogger<TradeManager> logger,
         IResourceManager resourceManager,
         ITradeCommitter committer,
+        MainLoop mainLoop,
         TradeOptions? options = null,
         TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(logger);
         ArgumentNullException.ThrowIfNull(resourceManager);
         ArgumentNullException.ThrowIfNull(committer);
+        ArgumentNullException.ThrowIfNull(mainLoop);
 
         _logger = logger;
         _resourceManager = resourceManager;
         _committer = committer;
+        _mainLoop = mainLoop;
         _options = options ?? new TradeOptions();
         _timeProvider = timeProvider ?? TimeProvider.System;
 
@@ -423,6 +427,7 @@ public sealed class TradeManager : ITradeManager, IDisposable
         {
             if (!TryGetTradeableItem(player, itemGuid, out item, out int availableCount)
                 || resultingCount > availableCount
+                || (previousCount > 0 && !offer.Kinds[itemGuid].Matches(item))
                 || (previousCount == 0 && offer.Items.Count >= _options.MaximumDistinctItemsPerPlayer))
             {
                 QueueSend(actions, player, BaseTradePacket.CreateMessage(TradeMessageCode.OwnItemInvalid));
@@ -441,10 +446,12 @@ public sealed class TradeManager : ITradeManager, IDisposable
         if (resultingCount == 0)
         {
             offer.Items.Remove(itemGuid);
+            offer.Kinds.Remove(itemGuid);
         }
         else
         {
             offer.Items[itemGuid] = resultingCount;
+            offer.Kinds[itemGuid] = new OfferedKind(item!.Definition, item.Tint);
         }
 
         int revision = AdvanceRevision(session);
@@ -456,7 +463,19 @@ public sealed class TradeManager : ITradeManager, IDisposable
                 actions,
                 player,
                 BaseTradePacket.CreateUpdateItemCount(session.Id, revision, isSelf: true, itemGuid, 0));
-            QueueSend(actions, other, BaseTradePacket.CreateItemRemoved(session.Id, revision, itemGuid));
+
+            // The count takes the item out of the partner's window and gives them the new revision. ItemRemoved only shows
+            // them a line that names the item.
+            QueueSend(
+                actions,
+                other,
+                BaseTradePacket.CreateUpdateItemCount(session.Id, revision, isSelf: false, itemGuid, 0));
+
+            if (player.Items.FirstOrDefault(candidate => candidate.Id == itemGuid) is { } removed
+                && _resourceManager.ClientItemDefinitions.TryGetValue(removed.Definition, out ClientItemDefinition? definition))
+            {
+                QueueSend(actions, other, BaseTradePacket.CreateItemRemoved(session.Id, definition.Icon.Id, definition.NameId));
+            }
         }
         else if (previousCount == 0)
         {
@@ -688,13 +707,16 @@ public sealed class TradeManager : ITradeManager, IDisposable
             new TradeCommitParty(
                 session.Inviter,
                 new Dictionary<int, int>(session.InviterOffer.Items),
+                new Dictionary<int, OfferedKind>(session.InviterOffer.Kinds),
                 session.InviterOffer.Coins),
             new TradeCommitParty(
                 session.Invitee,
                 new Dictionary<int, int>(session.InviteeOffer.Items),
+                new Dictionary<int, OfferedKind>(session.InviteeOffer.Kinds),
                 session.InviteeOffer.Coins));
 
-        actions.Add(() => _ = Task.Run(() => CommitDetachedAsync(session, request)));
+        // On the main loop, so no packet that changes either player's items or coins is handled during the transfer.
+        actions.Add(() => _mainLoop.Post(() => _ = CommitDetachedAsync(session, request)));
     }
 
     private async Task CommitDetachedAsync(TradeSession session, TradeCommitRequest request)
@@ -856,7 +878,8 @@ public sealed class TradeManager : ITradeManager, IDisposable
     {
         if (offer.Coins < 0
             || offer.Coins > player.Coins
-            || offer.Items.Count > _options.MaximumDistinctItemsPerPlayer)
+            || offer.Items.Count > _options.MaximumDistinctItemsPerPlayer
+            || !OfferedKind.AllMatch(player, offer.Items, offer.Kinds))
         {
             return false;
         }
@@ -1475,6 +1498,7 @@ public sealed class TradeManager : ITradeManager, IDisposable
     private sealed class TradeOffer
     {
         internal Dictionary<int, int> Items { get; } = [];
+        internal Dictionary<int, OfferedKind> Kinds { get; } = [];
         internal int Coins { get; set; }
         internal bool Locked { get; set; }
         internal bool Accepted { get; set; }

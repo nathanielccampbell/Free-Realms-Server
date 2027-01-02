@@ -1,8 +1,10 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
 using Sanctuary.Game.Entities;
+using Sanctuary.Packet.Common;
 
 namespace Sanctuary.Game.Trading;
 
@@ -15,9 +17,20 @@ public interface ITradeCommitter
 
 public sealed record TradeCommitRequest(TradeCommitParty First, TradeCommitParty Second);
 
+/// <summary>What an offered stack is. Its id alone doesn't say: a new item can get the id of one that is gone.</summary>
+public readonly record struct OfferedKind(int Definition, int Tint)
+{
+    /// <summary>Whether every offered stack still is what it was when it was offered.</summary>
+    internal static bool AllMatch(Player player, IReadOnlyDictionary<int, int> items, IReadOnlyDictionary<int, OfferedKind> kinds) =>
+        items.Keys.All(id => kinds.TryGetValue(id, out var kind) && kind.Matches(player.Items.FirstOrDefault(item => item.Id == id)));
+
+    internal bool Matches(ClientItem? item) => item is not null && item.Definition == Definition && item.Tint == Tint;
+}
+
 public sealed record TradeCommitParty(
     Player Player,
     IReadOnlyDictionary<int, int> OfferedItems,
+    IReadOnlyDictionary<int, OfferedKind> OfferedKinds,
     int OfferedCoins)
 {
     public ulong PlayerGuid => Player.Guid;
