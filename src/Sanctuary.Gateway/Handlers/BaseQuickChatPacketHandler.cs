@@ -3,6 +3,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.IO;
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
@@ -31,8 +33,8 @@ public static class BaseQuickChatPacketHandler
 
         return opCode switch
         {
-            QuickChatSendTellPacket.OpCode => QuickChatSendTellPacketHandler.HandlePacket(connection, reader.Span),
-            QuickChatSendChatToChannelPacket.OpCode => QuickChatSendChatToChannelPacketHandler.HandlePacket(connection, reader.Span),
+            QuickChatSendTell.PacketNumber => QuickChatSendTellPacketHandler.HandlePacket(connection, reader.Span),
+            QuickChatSendChatToChannel.PacketNumber => QuickChatSendChatToChannelPacketHandler.HandlePacket(connection, reader.Span),
             _ => false
         };
     }

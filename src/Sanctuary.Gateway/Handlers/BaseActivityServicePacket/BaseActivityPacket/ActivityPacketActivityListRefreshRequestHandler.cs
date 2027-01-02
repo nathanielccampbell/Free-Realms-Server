@@ -3,6 +3,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
 
@@ -21,13 +23,13 @@ public static class ActivityPacketActivityListRefreshRequestHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data, int serverType)
     {
-        if (!ActivityPacketActivityListRefreshRequest.TryDeserialize(data, out var packet))
+        if (!ActivityListRefreshRequest.TryRead(data, out _))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(ActivityPacketActivityListRefreshRequest));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(ActivityListRefreshRequest));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet.", nameof(ActivityPacketActivityListRefreshRequest));
+        _logger.LogTrace("Received {name} packet.", nameof(ActivityListRefreshRequest));
 
         // TODO
 

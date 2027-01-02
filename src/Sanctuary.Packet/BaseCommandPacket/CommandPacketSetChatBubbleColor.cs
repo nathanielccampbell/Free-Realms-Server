@@ -4,7 +4,7 @@ using Sanctuary.Core.IO;
 
 namespace Sanctuary.Packet;
 
-public class CommandPacketSetChatBubbleColor : BaseCommandPacket, ISerializablePacket, IDeserializable<CommandPacketSetChatBubbleColor>
+public class CommandPacketSetChatBubbleColor : BaseCommandPacket, ISerializablePacket
 {
     public new const short OpCode = 18;
 
@@ -31,29 +31,5 @@ public class CommandPacketSetChatBubbleColor : BaseCommandPacket, ISerializableP
         writer.Write(Guid);
 
         return writer.Buffer;
-    }
-
-    public static bool TryDeserialize(ReadOnlySpan<byte> data, out CommandPacketSetChatBubbleColor value)
-    {
-        value = new CommandPacketSetChatBubbleColor();
-
-        var reader = new PacketReader(data);
-
-        if (!value.TryRead(ref reader))
-            return false;
-
-        if (!reader.TryRead(out value.ChatBubbleForegroundColor))
-            return false;
-
-        if (!reader.TryRead(out value.ChatBubbleBackgroundColor))
-            return false;
-
-        if (!reader.TryRead(out value.ChatBubbleSize))
-            return false;
-
-        if (!reader.TryRead(out value.Guid))
-            return false;
-
-        return reader.RemainingLength == 0;
     }
 }

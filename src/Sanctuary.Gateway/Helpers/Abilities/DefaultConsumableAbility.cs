@@ -1,3 +1,5 @@
+using Evergrove.Packets;
+
 using Sanctuary.Game.Entities;
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common;
@@ -10,7 +12,7 @@ public sealed class DefaultConsumableAbility(AbilityServices services) : Consuma
 {
     public override bool Matches(ClientItemDefinition itemDefinition) => true;
 
-    public override bool HandleAbility(Player player, AbilityPacketClientRequestStartAbility packet, int slot, ClientItem clientItem, ClientItemDefinition itemDefinition)
+    public override bool HandleAbility(Player player, AbilityStartRequest packet, int slot, ClientItem clientItem, ClientItemDefinition itemDefinition)
     {
         PlayEffect(player, itemDefinition.CompositeEffectId);
 

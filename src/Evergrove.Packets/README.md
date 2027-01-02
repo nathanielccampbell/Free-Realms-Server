@@ -17,9 +17,11 @@ python tools/packetgen/packetgen.py src/Evergrove.Packets/packets.txt src/Evergr
 
 ## Done so far
 
-What the game client sends to the server: inventory (42), commands (26, all but the chat bubble colour), mounts (168),
-guilds (129), housing (127), fishing (138), walking paths (98), name changes (192), titles (152), and most of pets (53),
-the shops (66, 165), quests (47, 49) and teleports (58, 90, 122). `packets.txt` has the full list.
+What the game client sends to the server: inventory (42), commands (26), chat (15) and ready-made phrases (67), abilities
+from the action bar (36), mini games (39), mounts (168), guilds (129), housing (127), fishing (138), walking paths (98),
+name changes (192), titles (152), the shops (66, 165), pets (53), quests (47, 49), teleports (58, 90, 122), the games menu
+(167), requests for item definitions (35) and the clock (52).
+`packets.txt` has the full list.
 
 ## How this code is written
 

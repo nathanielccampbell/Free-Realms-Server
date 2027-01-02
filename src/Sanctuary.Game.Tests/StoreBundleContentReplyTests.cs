@@ -3,6 +3,8 @@ using System.Linq;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
+using Evergrove.Packets;
+
 using Sanctuary.Game.Store;
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common;
@@ -17,22 +19,8 @@ namespace Sanctuary.Game.Tests;
 [TestClass]
 public sealed class StoreBundleContentReplyTests
 {
-    private static PacketInGamePurchaseStoreBundleContentRequest Request(params (int BundleId, int[] Items)[] bundles)
-    {
-        var request = new PacketInGamePurchaseStoreBundleContentRequest();
-
-        foreach (var (bundleId, items) in bundles)
-        {
-            request.Requests.Add(new PacketInGamePurchaseStoreBundleContentRequest.RequestData
-            {
-                StoreId = 1,
-                BundleId = bundleId,
-                MarketingItemIds = [.. items]
-            });
-        }
-
-        return request;
-    }
+    private static InGamePurchaseStoreBundleContentRequest Request(params (int BundleId, int[] Items)[] bundles) =>
+        new([.. bundles.Select(bundle => new StoreBundleContent(StoreId: 1, bundle.BundleId, bundle.Items))]);
 
     private static ClientItemDefinition? Known(int itemId) => itemId < 1000 ? new ClientItemDefinition { Id = itemId } : null;
 
@@ -40,10 +28,10 @@ public sealed class StoreBundleContentReplyTests
     /// The client's side, as FreeRealms.exe does it: definitions go into its cache as they arrive; a response clears
     /// each named bundle whose items are all cached by then. Returns the bundles still waiting.
     /// </summary>
-    private static HashSet<int> Client(StoreBundleContentReply reply, PacketInGamePurchaseStoreBundleContentRequest request)
+    private static HashSet<int> Client(StoreBundleContentReply reply, InGamePurchaseStoreBundleContentRequest request)
     {
-        var waiting = request.Requests.Select(bundle => bundle.BundleId).ToHashSet();
-        var items = request.Requests.ToDictionary(bundle => bundle.BundleId, bundle => bundle.MarketingItemIds);
+        var waiting = request.Bundles.Select(bundle => bundle.StoreBundleId).ToHashSet();
+        var items = request.Bundles.ToDictionary(bundle => bundle.StoreBundleId, bundle => bundle.ItemDefinitionIds);
         HashSet<int> cache = [];
 
         foreach (var packet in reply.Packets)

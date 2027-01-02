@@ -3,6 +3,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
 
@@ -21,21 +23,25 @@ public static class CommandPacketSetChatBubbleColorHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!CommandPacketSetChatBubbleColor.TryDeserialize(data, out var packet))
+        if (!CommandSetChatBubbleColor.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(CommandPacketSetChatBubbleColor));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(CommandSetChatBubbleColor));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(CommandPacketSetChatBubbleColor), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(CommandSetChatBubbleColor), packet);
 
-        connection.Player.ChatBubbleForegroundColor = packet.ChatBubbleForegroundColor;
-        connection.Player.ChatBubbleBackgroundColor = packet.ChatBubbleBackgroundColor;
-        connection.Player.ChatBubbleSize = packet.ChatBubbleSize;
+        connection.Player.ChatBubbleForegroundColor = packet.ForegroundColor;
+        connection.Player.ChatBubbleBackgroundColor = packet.BackgroundColor;
+        connection.Player.ChatBubbleSize = packet.Size;
 
-        packet.Guid = connection.Player.Guid;
-
-        connection.Player.SendTunneledToVisible(packet);
+        connection.Player.SendTunneledToVisible(new CommandPacketSetChatBubbleColor
+        {
+            ChatBubbleForegroundColor = packet.ForegroundColor,
+            ChatBubbleBackgroundColor = packet.BackgroundColor,
+            ChatBubbleSize = packet.Size,
+            Guid = connection.Player.Guid
+        });
 
         return true;
     }

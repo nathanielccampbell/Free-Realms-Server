@@ -5,9 +5,12 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Database;
 using Sanctuary.Game;
 using Sanctuary.Game.Helpers;
+using Sanctuary.Gateway.Helpers;
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common;
 using Sanctuary.Packet.Common.Attributes;
@@ -53,19 +56,26 @@ public static class PacketChatHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!PacketChat.TryDeserialize(data, out var packet))
+        if (!ChatSay.TryRead(data, out var chatSay))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(PacketChat));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(ChatSay));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(PacketChat), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(ChatSay), chatSay);
 
-        if (packet.Message == null)
+        // What the server passes on to other players.
+        var packet = new PacketChat
         {
-            _logger.LogWarning("Received {name} packet with null message. ( {packet} )", nameof(PacketChat), packet);
-            return false;
-        }
+            Channel = (ChatChannel)chatSay.Channel,
+            ToGuid = chatSay.ToEntityId,
+            ToName = chatSay.ToName.ToNameData(),
+            Message = chatSay.Message,
+            Position = chatSay.Position,
+            GuildGuid = chatSay.GuildId,
+            LanguageId = chatSay.LanguageId,
+            AreaNameId = chatSay.AreaNameId ?? 0
+        };
 
         // Only what the real client sends: a chat channel (not System, which would show as a system message), and no
         // more text than its chat box and a character's name take. Then no faster than a person types, commands

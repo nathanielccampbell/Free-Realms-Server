@@ -58,7 +58,7 @@ FIXED_TYPES: dict[str, tuple[str, int, int]] = {
 VECTOR_TYPES = frozenset({"vec3", "vec4", "quat3", "quat4"})
 
 RESERVED_FIELD_NAMES = frozenset(
-    {"FamilyNumber", "PacketNumber", "WriteTo", "TryRead"}
+    {"FamilyNumber", "GroupNumber", "PacketNumber", "WriteTo", "TryRead"}
 )
 
 # Every C# keyword, reserved or contextual.  Table names always begin with an
@@ -103,6 +103,14 @@ class Family(NamedTuple):
     number_type: str
     number: int
     packet_type: str
+    group_type: str | None = None
+    group_number: int | None = None
+
+
+class Condition(NamedTuple):
+    field_name: str
+    sign: str
+    value: int
 
 
 class Field(NamedTuple):
@@ -110,6 +118,7 @@ class Field(NamedTuple):
     type_name: str
     max_bytes: int | None
     list_limit: int | None
+    condition: Condition | None = None
 
 
 class Fixed(NamedTuple):
@@ -229,6 +238,38 @@ def checked_fixed(line_number: int, words: list[str]) -> Fixed:
     return Fixed(type_name, str(number))
 
 
+def checked_condition(
+    line_number: int, words: list[str], members: list[Member]
+) -> Condition:
+    if len(words) != 4 or words[0] != "when":
+        fail(line_number, "expected 'when <Field> = <value>'")
+    field_name, sign, value_word = words[1], words[2], words[3]
+    if sign not in ("=", "!="):
+        fail(line_number, f"'{sign}' is not a condition sign")
+    earlier: Field | None = None
+    for member in members:
+        if isinstance(member, Field) and member.name == field_name:
+            earlier = member
+    if earlier is None:
+        fail(line_number, f"'{field_name}' is not an earlier field of this packet")
+    if (
+        earlier.condition is not None
+        or earlier.list_limit is not None
+        or earlier.type_name not in FIXED_TYPES
+    ):
+        fail(
+            line_number,
+            f"'{field_name}' cannot be the field of a 'when' condition",
+        )
+    if NUMBER_PATTERN.fullmatch(value_word) is None:
+        fail(line_number, f"'{value_word}' is not a number")
+    value = int(value_word)
+    _, low, high = FIXED_TYPES[earlier.type_name]
+    if not low <= value <= high:
+        fail(line_number, f"{value} is out of range for {earlier.type_name}")
+    return Condition(field_name, sign, value)
+
+
 def parse_table(text: str) -> Table:
     records: list[Record] = []
     packets: list[Packet] = []
@@ -258,13 +299,27 @@ def parse_table(text: str) -> Table:
             records.append(current_record)
             record_types[name] = current_record
         elif keyword == "family":
-            if len(words) != 5:
-                fail(line_number, "expected 'family <Name> <type> <number> <type>'")
+            if len(words) not in (5, 7):
+                fail(
+                    line_number,
+                    "expected 'family <Name> <type> <number> <type>' or "
+                    "'family <Name> <type> <number> <group type> "
+                    "<group number> <type>'",
+                )
             name = checked_name(line_number, words[1])
             number_type = checked_number_type(line_number, words[2])
             number = checked_number(line_number, words[3], number_type)
-            packet_type = checked_number_type(line_number, words[4])
-            family = Family(name, number_type, number, packet_type)
+            group_type: str | None = None
+            group_number: int | None = None
+            if len(words) == 7:
+                group_type = checked_number_type(line_number, words[4])
+                group_number = checked_number(line_number, words[5], group_type)
+                packet_type = checked_number_type(line_number, words[6])
+            else:
+                packet_type = checked_number_type(line_number, words[4])
+            family = Family(
+                name, number_type, number, packet_type, group_type, group_number
+            )
             started = True
             current = None
             current_record = None
@@ -292,7 +347,12 @@ def parse_table(text: str) -> Table:
             class_name = name if family is None else family.name + name
             if class_name in class_names:
                 fail(line_number, f"duplicate class '{class_name}'")
-            key = (keyword, None if family is None else family.number, number)
+            key = (
+                keyword,
+                None if family is None else family.number,
+                None if family is None else family.group_number,
+                number,
+            )
             if key in used_numbers:
                 fail(line_number, f"another '{keyword}' packet already uses these numbers")
             class_names.add(class_name)
@@ -317,7 +377,7 @@ def parse_table(text: str) -> Table:
                 class_name = current.class_name
             else:
                 fail(line_number, "field before any packet")
-            if len(words) != 2:
+            if len(words) not in (2, 6):
                 fail(line_number, "expected '<Name> <type>'")
             name = checked_name(line_number, words[0])
             type_name, max_bytes, list_limit = checked_field_type(
@@ -332,7 +392,30 @@ def parse_table(text: str) -> Table:
                 for existing in members
             ):
                 fail(line_number, f"duplicate field '{name}' in '{class_name}'")
-            members.append(Field(name, type_name, max_bytes, list_limit))
+            condition: Condition | None = None
+            if len(words) == 6:
+                if (
+                    current_record is not None
+                    or current is None
+                    or current.direction != "in"
+                ):
+                    fail(
+                        line_number,
+                        "'when' is only allowed on a field of an 'in' packet",
+                    )
+                if (
+                    list_limit is not None
+                    or type_name not in FIELD_TYPES
+                    or type_name == "blob"
+                ):
+                    fail(
+                        line_number,
+                        "a field with 'when' must be a built-in type",
+                    )
+                condition = checked_condition(line_number, words[2:], members)
+            members.append(
+                Field(name, type_name, max_bytes, list_limit, condition)
+            )
 
     return Table(records, packets)
 
@@ -368,6 +451,14 @@ def field_cs_type(field: Field) -> str:
     if field.list_limit is not None:
         return f"IReadOnlyList<{element_cs_type(field)}>"
     return element_cs_type(field)
+
+
+def property_cs_type(field: Field) -> str:
+    # A field that is only in the packet for some values of another one is
+    # null when it was not there.
+    if field.condition is not None:
+        return f"{field_cs_type(field)}?"
+    return field_cs_type(field)
 
 
 def size_argument(max_bytes: int | None) -> str:
@@ -424,14 +515,47 @@ def write_member_lines(member: Member, taken: set[str]) -> list[str]:
     return [f"        {field.name}.WriteTo(writer);"]
 
 
+def conditional_read_lines(
+    field: Field,
+    condition: Condition,
+    taken: set[str],
+    reject: list[str],
+    seen: dict[str, str],
+) -> tuple[list[str], str]:
+    local = unique_local(field.name, taken)
+    seen[field.name] = local
+    control = seen[condition.field_name]
+    cs_type, method = FIELD_TYPES[field.type_name]
+    value = unique_name(local + "Value", taken)
+    sign = "==" if condition.sign == "=" else "!="
+    inner_reject = [f"    {line}" for line in reject]
+    lines = [
+        f"        {element_cs_type(field)}? {local} = null;",
+        f"        if ({control} {sign} {condition.value})",
+        "        {",
+        f"            if (!reader.{method}(out {cs_type} {value}"
+        f"{size_argument(field.max_bytes)}))",
+        *inner_reject,
+        f"            {local} = {value};",
+        "        }",
+    ]
+    return lines, local
+
+
 def read_member_lines(
-    member: Member, taken: set[str], reject: list[str]
+    member: Member,
+    taken: set[str],
+    reject: list[str],
+    seen: dict[str, str],
 ) -> tuple[list[str], str | None]:
     if isinstance(member, Fixed):
         method = FIELD_TYPES[member.type_name][1]
         return [f"        if (!reader.{method}(out _))", *reject], None
     field = member
+    if field.condition is not None:
+        return conditional_read_lines(field, field.condition, taken, reject, seen)
     local = unique_local(field.name, taken)
+    seen[field.name] = local
     if field.list_limit is not None:
         item_reader = unique_name("listReader", taken)
         item = unique_name("listItem", taken)
@@ -513,6 +637,9 @@ def render_packet_write(packet: Packet) -> list[str]:
     if packet.family is not None:
         method = NUMBER_TYPES[packet.family.number_type][1]
         header.append(f"        writer.{method}(FamilyNumber);")
+        if packet.family.group_type is not None and packet.family.group_number is not None:
+            group_method = NUMBER_TYPES[packet.family.group_type][1]
+            header.append(f"        writer.{group_method}(GroupNumber);")
     header.append(f"        writer.{NUMBER_TYPES[packet.number_type][1]}(PacketNumber);")
     return render_write(packet.members, header)
 
@@ -529,6 +656,8 @@ def render_packet_read(packet: Packet) -> list[str]:
         "        var reader = new WireReader(data);",
     ]
     taken = {"reader", "packet", "data", "familyNumber", "packetNumber"}
+    if packet.family is not None and packet.family.group_number is not None:
+        taken.add("groupNumber")
     reject = reject_block("packet = null")
     if packet.family is not None:
         cs_type, method, _, _ = NUMBER_TYPES[packet.family.number_type]
@@ -537,6 +666,13 @@ def render_packet_read(packet: Packet) -> list[str]:
             "|| familyNumber != FamilyNumber)"
         )
         lines.extend(reject)
+        if packet.family.group_type is not None and packet.family.group_number is not None:
+            group_type, group_method, _, _ = NUMBER_TYPES[packet.family.group_type]
+            lines.append(
+                f"        if (!reader.{group_method}(out {group_type} groupNumber) "
+                "|| groupNumber != GroupNumber)"
+            )
+            lines.extend(reject)
     cs_type, method, _, _ = NUMBER_TYPES[packet.number_type]
     lines.append(
         f"        if (!reader.{method}(out {cs_type} packetNumber) "
@@ -544,8 +680,9 @@ def render_packet_read(packet: Packet) -> list[str]:
     )
     lines.extend(reject)
     arguments: list[str] = []
+    seen: dict[str, str] = {}
     for member in packet.members:
-        member_lines, value = read_member_lines(member, taken, reject)
+        member_lines, value = read_member_lines(member, taken, reject, seen)
         lines.extend(member_lines)
         if value is not None:
             arguments.append(value)
@@ -566,8 +703,9 @@ def render_record_read(record: Record) -> list[str]:
     taken = {"reader", "value"}
     reject = reject_block("value = null!")
     arguments: list[str] = []
+    seen: dict[str, str] = {}
     for member in record.members:
-        member_lines, value = read_member_lines(member, taken, reject)
+        member_lines, value = read_member_lines(member, taken, reject, seen)
         lines.extend(member_lines)
         if value is not None:
             arguments.append(value)
@@ -595,7 +733,7 @@ def render_record(record: Record) -> list[str]:
 def render_packet(packet: Packet) -> list[str]:
     fields = [member for member in packet.members if isinstance(member, Field)]
     parameters = ", ".join(
-        f"{field_cs_type(field)} {field.name}" for field in fields
+        f"{property_cs_type(field)} {field.name}" for field in fields
     )
     contract = (
         "IServerPacket"
@@ -612,6 +750,12 @@ def render_packet(packet: Packet) -> list[str]:
         family_type = NUMBER_TYPES[packet.family.number_type][0]
         lines.append(f"    public const {family_type} FamilyNumber = {packet.family.number};")
         lines.append("")
+        if packet.family.group_type is not None and packet.family.group_number is not None:
+            group_type = NUMBER_TYPES[packet.family.group_type][0]
+            lines.append(
+                f"    public const {group_type} GroupNumber = {packet.family.group_number};"
+            )
+            lines.append("")
     packet_type = NUMBER_TYPES[packet.number_type][0]
     lines.append(f"    public const {packet_type} PacketNumber = {packet.number};")
     lines.append("")

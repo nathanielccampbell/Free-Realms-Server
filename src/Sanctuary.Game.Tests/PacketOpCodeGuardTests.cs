@@ -62,8 +62,8 @@ public sealed class PacketOpCodeGuardTests
     {
         // Families: base class TryRead, opcode then sub-opcode.
 
-        [nameof(BaseAbilityPacket)] = Family(new BaseAbilityPacket(AbilityPacketClientRequestStartAbility.OpCode).TryRead,
-            w => { w.Write(BaseAbilityPacket.OpCode); w.Write(AbilityPacketClientRequestStartAbility.OpCode); }),
+        [nameof(BaseAbilityPacket)] = Family(new BaseAbilityPacket(AbilityPacketDetonateProjectile.OpCode).TryRead,
+            w => { w.Write(BaseAbilityPacket.OpCode); w.Write(AbilityPacketDetonateProjectile.OpCode); }),
 
         [nameof(BaseChatPacket)] = Family(new BaseChatPacket(PacketChat.OpCode).TryRead,
             w => { w.Write(BaseChatPacket.OpCode); w.Write(PacketChat.OpCode); }),
@@ -89,8 +89,8 @@ public sealed class PacketOpCodeGuardTests
         [nameof(BaseQuickChatPacket)] = Family(new BaseQuickChatPacket(QuickChatSendTellPacket.OpCode).TryRead,
             w => { w.Write(BaseQuickChatPacket.OpCode); w.Write(QuickChatSendTellPacket.OpCode); }),
 
-        [nameof(PacketBaseInGamePurchase)] = Family(new PacketBaseInGamePurchase(PacketInGamePurchasePreviewOrder.OpCode).TryRead,
-            w => { w.Write(PacketBaseInGamePurchase.OpCode); w.Write(PacketInGamePurchasePreviewOrder.OpCode); }),
+        [nameof(PacketBaseInGamePurchase)] = Family(new PacketBaseInGamePurchase(PacketInGamePurchasePreviewOrderResponse.OpCode).TryRead,
+            w => { w.Write(PacketBaseInGamePurchase.OpCode); w.Write(PacketInGamePurchasePreviewOrderResponse.OpCode); }),
 
         // Packets with an opcode and no family: the client gateway, login server and gateway-to-login links.
 
@@ -150,10 +150,6 @@ public sealed class PacketOpCodeGuardTests
             Wire(w => { w.Write(PacketClientInitializationDetails.OpCode); w.Write(-300); }),
             sizeof(short)),
 
-        [nameof(PacketGameTimeSync)] = Standalone<PacketGameTimeSync>(PacketGameTimeSync.TryDeserialize,
-            new PacketGameTimeSync { Time = 1, ServerRate = 1 }.Serialize(),
-            sizeof(short)),
-
         [nameof(PlayerUpdatePacketCameraUpdate)] = Standalone<PlayerUpdatePacketCameraUpdate>(PlayerUpdatePacketCameraUpdate.TryDeserialize,
             Wire(w => { w.Write(PlayerUpdatePacketCameraUpdate.OpCode); w.Write(Vector4.One, true); w.Write(Quaternion.Identity, true); }),
             sizeof(short)),
@@ -188,10 +184,10 @@ public sealed class PacketOpCodeGuardTests
     [TestMethod]
     public void EveryChangedGuardHasARow()
     {
-        // 10 families with a sub-opcode and 18 packets with only an opcode. The packets that moved to Evergrove.Packets
+        // 10 families with a sub-opcode and 17 packets with only an opcode. The packets that moved to Evergrove.Packets
         // have no row here: ClientPacketsTests checks their numbers.
         Assert.AreEqual(10, FamilyCases.Count());
-        Assert.AreEqual(28, Cases.Count);
+        Assert.AreEqual(27, Cases.Count);
     }
 
     [TestMethod]

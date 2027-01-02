@@ -3,6 +3,8 @@ using System;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
 
@@ -24,7 +26,7 @@ public static class PetTactileNotifyHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!PetTactileNotify.TryDeserialize(data, out var petTactileNotify))
+        if (!PetTactileNotify.TryRead(data, out var petTactileNotify))
         {
             _logger.LogError("Failed to deserialize {packet}.", nameof(PetTactileNotify));
             return false;
@@ -35,9 +37,9 @@ public static class PetTactileNotifyHandler
         var playerPet = connection.Player.PlayerPet;
 
         if (petTactileNotify.Mode == PetTactilePettingMode)
-            playerPet.QueueAction(() => playerPet.ScratchPet(petTactileNotify.InputMovementSquaredSum, petTactileNotify.InputDurationMs));
+            playerPet.QueueAction(() => playerPet.ScratchPet(petTactileNotify.Distance, petTactileNotify.DurationMs));
         else if (petTactileNotify.Mode == PetTactileGroomingMode)
-            playerPet.QueueAction(() => playerPet.GroomPet(petTactileNotify.InputMovementSquaredSum));
+            playerPet.QueueAction(() => playerPet.GroomPet(petTactileNotify.Distance));
 
         return true;
     }

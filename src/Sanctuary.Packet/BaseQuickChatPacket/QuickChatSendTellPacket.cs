@@ -4,7 +4,7 @@ using Sanctuary.Core.IO;
 
 namespace Sanctuary.Packet;
 
-public class QuickChatSendTellPacket : QuickChatSendChatPacketBase, ISerializablePacket, IDeserializable<QuickChatSendTellPacket>
+public class QuickChatSendTellPacket : QuickChatSendChatPacketBase, ISerializablePacket
 {
     public new const short OpCode = 2;
 
@@ -27,23 +27,5 @@ public class QuickChatSendTellPacket : QuickChatSendChatPacketBase, ISerializabl
         writer.Write(ToName);
 
         return writer.Buffer;
-    }
-
-    public static bool TryDeserialize(ReadOnlySpan<byte> data, out QuickChatSendTellPacket value)
-    {
-        value = new QuickChatSendTellPacket();
-
-        var reader = new PacketReader(data);
-
-        if (!value.TryRead(ref reader))
-            return false;
-
-        if (!reader.TryRead(out value.Unknown))
-            return false;
-
-        if (!reader.TryRead(out value.ToName))
-            return false;
-
-        return reader.RemainingLength == 0;
     }
 }

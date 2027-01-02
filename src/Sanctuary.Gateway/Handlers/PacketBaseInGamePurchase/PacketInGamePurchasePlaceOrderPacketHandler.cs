@@ -9,6 +9,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.Helpers;
 using Sanctuary.Core.IO;
 using Sanctuary.Database;
@@ -45,21 +47,21 @@ public static class PacketInGamePurchasePlaceOrderPacketHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!PacketInGamePurchasePlaceOrderPacket.TryDeserialize(data, out var packetInGamePurchasePlaceOrderPacket))
+        if (!InGamePurchasePlaceOrder.TryRead(data, out var inGamePurchasePlaceOrder))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(PacketInGamePurchasePlaceOrderPacket));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(InGamePurchasePlaceOrder));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(PacketInGamePurchasePlaceOrderPacket), packetInGamePurchasePlaceOrderPacket);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(InGamePurchasePlaceOrder), inGamePurchasePlaceOrder);
 
         var packetInGamePurchasePlaceOrderResponse = new PacketInGamePurchasePlaceOrderResponse
         {
-            OrderTrackingId = packetInGamePurchasePlaceOrderPacket.Order.OrderTrackingId,
-            OrderId = packetInGamePurchasePlaceOrderPacket.Order.OrderTrackingId.ToString()
+            OrderTrackingId = inGamePurchasePlaceOrder.Order.OrderTrackingId,
+            OrderId = inGamePurchasePlaceOrder.Order.OrderTrackingId.ToString()
         };
 
-        var orderDetail = packetInGamePurchasePlaceOrderPacket.Order.Details.FirstOrDefault();
+        var orderDetail = inGamePurchasePlaceOrder.Order.Lines.FirstOrDefault();
 
         if (orderDetail is null || orderDetail.Quantity <= 0)
         {
@@ -118,7 +120,7 @@ public static class PacketInGamePurchasePlaceOrderPacketHandler
 
             return PurchaseHouse(
                 connection,
-                packetInGamePurchasePlaceOrderPacket,
+                inGamePurchasePlaceOrder,
                 housingZoneDefinition,
                 houseCost,
                 packetInGamePurchasePlaceOrderResponse);
@@ -458,7 +460,7 @@ public static class PacketInGamePurchasePlaceOrderPacketHandler
 
     private static bool PurchaseHouse(
         GatewayConnection connection,
-        PacketInGamePurchasePlaceOrderPacket packet,
+        InGamePurchasePlaceOrder packet,
         HousingZoneDefinition housingZoneDefinition,
         int totalCost,
         PacketInGamePurchasePlaceOrderResponse response)

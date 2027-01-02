@@ -34,7 +34,6 @@ public static class BaseQuestPacketHandler
         return subOpCode switch
         {
             QuestReply.PacketNumber => QuestReplyPacketHandler.HandlePacket(connection, reader.Span),
-            QuestAbandonedPacket.OpCode => QuestAbandonedPacketHandler.HandlePacket(connection, reader.Span),
             QuestEndReply.PacketNumber => QuestEndReplyPacketHandler.HandlePacket(connection, reader.Span),
             _ => HandleUnknownOpCode(subOpCode)
         };

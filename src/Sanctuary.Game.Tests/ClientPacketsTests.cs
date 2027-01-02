@@ -6,6 +6,7 @@ using System.Numerics;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using Evergrove.Packets;
+using Evergrove.Wire;
 
 namespace Sanctuary.Game.Tests;
 
@@ -31,13 +32,15 @@ public sealed class ClientPacketsTests
     /// <summary>How many bytes the numbers at the start of a packet take. The first is always two bytes.</summary>
     private static int NumbersSize(byte first) => first switch
     {
-        58 or 88 or 90 or 105 or 109 or 115 or 122 => 2,   // one number only
-        47 or 53 or 98 or 168 or 194 => 3,
+        52 or 58 or 88 or 90 or 105 or 109 or 115 or 122 => 2,   // one number only
+        39 or 47 or 53 or 98 or 168 or 194 => 3,
         49 or 152 => 6,
         _ => 4
     };
 
     private static readonly CharacterName Name = new(1, 2, 3, "Ann", "Lee");
+
+    private static readonly CharacterName NoName = new(0, 0, 0, "", "");
 
     private const string NameHex = "01000000" + "02000000" + "03000000" + "03000000416E6E" + "030000004C6565";
 
@@ -112,11 +115,13 @@ public sealed class ClientPacketsTests
         ("3500040200000001", new PetSummonRecall(PetId: 2, Summon: true), Of<PetSummonRecall>()),
         ("35000603000000526578", new PetRequestName(Name: "Rex"), Of<PetRequestName>()),
         ("35000708000000", new PetPerformTrick(TrickId: 8), Of<PetPerformTrick>()),
+        ("3500080D000000", new PetTrickGestureResult(TrickId: 13), Of<PetTrickGestureResult>()),   // recorded
         ("35000B010400000006000000", new PetEquip(Unequip: true, EquipmentSlotId: 4, ItemId: 6), Of<PetEquip>()),
         ("35000E020000000100000008000000", new PetTrickFavoriteSet(PetId: 2, TrickSlotId: 1, TrickId: 8), Of<PetTrickFavoriteSet>()),
         ("35001000020000000400000006000000", new PetUtility(Unequip: false, PetId: 2, EquipmentSlotId: 4, ItemId: 6), Of<PetUtility>()),
         ("3500120200000003000000", new PetUtilityGroom(PetId: 2, Unknown1: 3), Of<PetUtilityGroom>()),
         ("3500130200000003000000", new PetUtilityFeed(PetId: 2, Unknown1: 3), Of<PetUtilityFeed>()),
+        ("3500160200000003000000FB000000F3040000", new PetTactileNotify(Mode: 2, Unknown1: 3, DurationMs: 251, Distance: 1267), Of<PetTactileNotify>()),   // recorded
         ("35001801000000", new PetUiMode(Mode: 1), Of<PetUiMode>()),
         ("35001C01", new PetInWater(InWater: true), Of<PetInWater>()),
 
@@ -170,12 +175,35 @@ public sealed class ClientPacketsTests
         ("730078563412", new PortraitChecksum(Checksum: 0x12345678), Of<PortraitChecksum>()),
         ("69000100000000000000020000000000000003000000000000000400000000000000050000000000000006000000000000000700000000000000080000000000000009000000000000000A000000000000000B000000000000000C000000000000000D0000000E000000000000000F000000000000001000000000000000110000000000000012000000000000001300000000000000", new ClientPerformance(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, GraphicsDetailLevel: 13, 14, 15, 16, 17, IdleTime: 18, IsIdle: 19), Of<ClientPerformance>()),
 
+        // Chat (15), ready-made phrases (67) and the bubble (26). The first phrase and the bubble: recorded.
+        ("0F000100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000200000068690000000000000000000000000000803F000000000000000002000000",
+            new ChatSay(Channel: 0, FromEntityId: 0, ToEntityId: 0, NoName, NoName, "hi", new Vector4(0, 0, 0, 1), GuildId: 0, LanguageId: 2, AreaNameId: null), Of<ChatSay>()),
+        ("0F000100080005000000000000000600000000000000" + NameHex + "00000000000000000000000000000000000000000200000068690000803F00000040000040400000803F07000000000000000200000009000000",
+            new ChatSay(Channel: 8, FromEntityId: 5, ToEntityId: 6, Name, NoName, "hi", new Vector4(1, 2, 3, 1), GuildId: 7, LanguageId: 2, AreaNameId: 9), Of<ChatSay>()),
+        ("43000300A5000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000", new QuickChatSendChatToChannel(PhraseId: 165, FromEntityId: 1, NoName, Channel: 0, AreaNameId: 0, GuildId: 0), Of<QuickChatSendChatToChannel>()),
+        ("43000300030000000400000000000000" + NameHex + "0800050000000600000000000000", new QuickChatSendChatToChannel(PhraseId: 3, FromEntityId: 4, Name, Channel: 8, AreaNameId: 5, GuildId: 6), Of<QuickChatSendChatToChannel>()),
+        ("43000200030000000400000000000000" + NameHex + "050000000000000002000000426F", new QuickChatSendTell(PhraseId: 3, FromEntityId: 4, Name, Unknown1: 5, ToName: "Bo"), Of<QuickChatSendTell>()),
+        ("1A00120066330000FFFFCC00020000000000000000000000", new CommandSetChatBubbleColor(ForegroundColor: 0x3366, BackgroundColor: 0xCCFFFF, Size: 2, EntityId: 0), Of<CommandSetChatBubbleColor>()),
+
+        // Abilities (36): aimed at somebody, and at a place.
+        ("24000A000100000003000000000000000500000000000000", new AbilityStartRequest(ActionBarId: 1, ActionBarSlotId: 3, TargetType: 0, TargetEntityId: 5, TargetPosition: null), Of<AbilityStartRequest>()),
+        ("24000A000200000001000000010000000000803F00000040000040400000803F", new AbilityStartRequest(ActionBarId: 2, ActionBarSlotId: 1, TargetType: 1, TargetEntityId: null, new Vector4(1, 2, 3, 1)), Of<AbilityStartRequest>()),
+
+        // Mini games (39).
+        ("27000507000000FFFFFFFFFFFFFFFF", new MiniGameStartGame(StateId: 7, GameId: -1, GroupId: -1), Of<MiniGameStartGame>()),
+        ("270006070000000200000003000000", new MiniGameEndGame(StateId: 7, GameId: 2, GroupId: 3), Of<MiniGameEndGame>()),
+
         // Packets with one number only. ZoneTeleportRequest, SetLocale and ClientLog: recorded.
         ("3A000500000000000000", new WorldTeleportRequest(TargetEntityId: 5), Of<WorldTeleportRequest>()),
+        ("340083A23153000000000000000000", new GameTimeSync(UnixTime: 1395761795, TimeScale: 0, Unknown1: 0), Of<GameTimeSync>()),   // recorded
         ("580005000000656E5F5553", new SetLocale(Language: "en_US"), Of<SetLocale>()),
         ("5A009B000000", new ZoneTeleportRequest(PointOfInterestId: 155), Of<ZoneTeleportRequest>()),
         ("6D0012000000436C69656E745A6F6E6554696D652E6C6F67080000003233353833206D73", new ClientLog(LogFileName: "ClientZoneTime.log", LogMessage: "23583 ms"), Of<ClientLog>()),
         ("7A00", new ZoneSafeTeleportRequest(), Of<ZoneSafeTeleportRequest>()),
+
+        // Activities (167): the family, a group (1) and the packet. The second: recorded.
+        ("A70001020700000068010000", new ActivityJoinRequest(ActivityId: 7, Unknown1: 360), Of<ActivityJoinRequest>()),
+        ("A7000104", new ActivityListRefreshRequest(), Of<ActivityListRefreshRequest>()),
     ];
 
     [TestMethod]
@@ -234,5 +262,117 @@ public sealed class ClientPacketsTests
 
         for (var length = 0; length < counters.Length; length++)
             Assert.IsFalse(ScriptCounters.TryRead(counters.AsSpan(0, length), out _), $"first {length} bytes");
+    }
+
+    /// <summary>A Station Cash order, the bundles the shop asks about, and what a mini game sends: lists in lists, and raw bytes.</summary>
+    [TestMethod]
+    public void ReadsOrdersBundlesAndMiniGameData()
+    {
+        static void CheckOrder(PurchaseOrder order)
+        {
+            Assert.AreEqual(("a", "b", 9, "c", "SALE", "d", "e"), (order.Unknown1, order.Unknown2, order.OrderTrackingId, order.Unknown3, order.CouponCode, order.Unknown4, order.Unknown5));
+            CollectionAssert.AreEqual(new[] { new PurchaseOrderLine(StoreBundleId: 10, StoreId: 1, Quantity: 2, Tint: "5", Unknown1: "u") }, order.Lines.ToArray());
+        }
+
+        static void RefusesAnyOtherLength(string hex, Read read)
+        {
+            var wire = Convert.FromHexString(hex);
+
+            for (var length = 0; length < wire.Length; length++)
+                Assert.IsFalse(read(wire.AsSpan(0, length), out _), $"{hex}, first {length} bytes");
+
+            Assert.IsFalse(read([.. wire, 0], out _), $"{hex} and one byte more");
+        }
+
+        const string orderHex = "010000006101000000620900000001000000630400000053414C4501000000640100000065010000000A000000010000000200000001000000350100000075";
+        const string preview = "42000100" + orderHex + "010000007A";
+        const string place = "42000300" + orderHex;
+        const string bundles = "42001B0002000000010000000A000000020000006400000065000000010000000B00000000000000";
+        const string payload = "27000E07000000FFFFFFFFFFFFFFFF03000000010203";
+
+        Assert.IsTrue(InGamePurchasePreviewOrder.TryRead(Convert.FromHexString(preview), out var previewOrder));
+        CheckOrder(previewOrder.Order);
+        Assert.AreEqual("z", previewOrder.Unknown1);
+
+        Assert.IsTrue(InGamePurchasePlaceOrder.TryRead(Convert.FromHexString(place), out var placeOrder));
+        CheckOrder(placeOrder.Order);
+
+        Assert.IsTrue(InGamePurchaseStoreBundleContentRequest.TryRead(Convert.FromHexString(bundles), out var request));
+        CollectionAssert.AreEqual(new[] { (1, 10), (1, 11) }, request.Bundles.Select(bundle => (bundle.StoreId, bundle.StoreBundleId)).ToArray());
+        CollectionAssert.AreEqual(new[] { 100, 101 }, request.Bundles[0].ItemDefinitionIds.ToArray());
+        Assert.AreEqual(0, request.Bundles[1].ItemDefinitionIds.Count);
+
+        // Recorded: the client asks for item 35853 and leaves the description empty.
+        const string item = "230022000D8C000000000000";
+
+        Assert.IsTrue(PlayerUpdateItemDefinitionRequest.TryRead(Convert.FromHexString(item), out var itemRequest));
+        Assert.AreEqual(35853, itemRequest.ItemDefinitionId);
+        Assert.AreEqual(0, itemRequest.ItemDescription.Length);
+
+        RefusesAnyOtherLength(item, Of<PlayerUpdateItemDefinitionRequest>());
+
+        Assert.IsTrue(MiniGamePayload.TryRead(Convert.FromHexString(payload), out var data));
+        Assert.AreEqual((7, -1, -1), (data.StateId, data.GameId, data.GroupId));
+        CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, data.Data);
+
+        RefusesAnyOtherLength(preview, Of<InGamePurchasePreviewOrder>());
+        RefusesAnyOtherLength(place, Of<InGamePurchasePlaceOrder>());
+        RefusesAnyOtherLength(bundles, Of<InGamePurchaseStoreBundleContentRequest>());
+        RefusesAnyOtherLength(payload, Of<MiniGamePayload>());
+    }
+
+    private delegate bool ReadPart<T>(ref WireReader reader, out T value);
+
+    /// <summary>
+    /// The records that packets share say themselves when they are cut off. A packet that ends with one, or that has bytes
+    /// left after a text with a wrong length, has no other sign that something is missing.
+    /// </summary>
+    [TestMethod]
+    public void SharedRecordsRefuseMissingBytes()
+    {
+        static void Check<T>(T value, Action<T, WireWriter> write, ReadPart<T> read) where T : class
+        {
+            var writer = new WireWriter();
+            write(value, writer);
+
+            var wire = writer.ToArray();
+            var reader = new WireReader(wire);
+
+            Assert.IsTrue(read(ref reader, out var again), typeof(T).Name);
+            Assert.IsTrue(reader.AtEnd, $"{typeof(T).Name} has bytes left");
+
+            var rewriter = new WireWriter();
+            write(again, rewriter);
+            CollectionAssert.AreEqual(wire, rewriter.ToArray(), typeof(T).Name);
+
+            for (var length = 0; length < wire.Length; length++)
+            {
+                var cut = new WireReader(wire.AsSpan(0, length));
+
+                Assert.IsFalse(read(ref cut, out var nothing), $"{typeof(T).Name}, first {length} of {wire.Length} bytes");
+                Assert.IsNull(nothing, $"{typeof(T).Name}, first {length} of {wire.Length} bytes");
+            }
+        }
+
+        var line = new PurchaseOrderLine(StoreBundleId: 10, StoreId: 1, Quantity: 2, Tint: "5", Unknown1: "u");
+
+        Check(Name, (value, writer) => value.WriteTo(writer), CharacterName.TryRead);
+        Check(new FixtureCustomization(1, "a", "b", 2, "c"), (value, writer) => value.WriteTo(writer), FixtureCustomization.TryRead);
+        Check(new StoreBundleContent(1, 10, [100, 101]), (value, writer) => value.WriteTo(writer), StoreBundleContent.TryRead);
+        Check(line, (value, writer) => value.WriteTo(writer), PurchaseOrderLine.TryRead);
+        Check(new PurchaseOrder("a", "b", 9, "c", "SALE", "d", "e", [line, line]), (value, writer) => value.WriteTo(writer), PurchaseOrder.TryRead);
+        Check(new ScriptCounter(7, "n", 3), (value, writer) => value.WriteTo(writer), ScriptCounter.TryRead);
+    }
+
+    [TestMethod]
+    public void RefusesANameWithAWrongLengthWhenBytesFollow()
+    {
+        // Ignore: the first name says it is 127 bytes long. What follows is long enough to look like the rest of the packet.
+        const string start = "1A001E00" + "01000000" + "02000000" + "03000000";
+
+        Assert.IsTrue(CommandIgnoreRequest.TryRead(Convert.FromHexString(start + "0000000000000000" + "01"), out _));
+        Assert.IsFalse(CommandIgnoreRequest.TryRead(Convert.FromHexString(start + "7F00000000000000" + "01"), out _));
+        Assert.IsFalse(CommandIgnoreRequest.TryRead(Convert.FromHexString(start + "7F000000"), out _));
+        Assert.IsFalse(CommandIgnoreRequest.TryRead(Convert.FromHexString(start + "01"), out _));
     }
 }

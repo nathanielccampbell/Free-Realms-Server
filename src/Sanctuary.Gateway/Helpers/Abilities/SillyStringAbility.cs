@@ -2,6 +2,8 @@ using System.Collections.Generic;
 
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Game.Entities;
 using Sanctuary.Game.Resources.Definitions;
 using Sanctuary.Packet;
@@ -14,7 +16,7 @@ public sealed class SillyStringAbility(AbilityServices services) : ConsumableAbi
     public override bool Matches(ClientItemDefinition itemDefinition) =>
         _resourceManager.Consumables.PartyFavors.ContainsKey(itemDefinition.Id);
 
-    public override bool HandleAbility(Player player, AbilityPacketClientRequestStartAbility packet, int slot, ClientItem clientItem, ClientItemDefinition itemDefinition)
+    public override bool HandleAbility(Player player, AbilityStartRequest packet, int slot, ClientItem clientItem, ClientItemDefinition itemDefinition)
     {
         _resourceManager.Consumables.PartyFavors.TryGetValue(itemDefinition.Id, out var favor);
 

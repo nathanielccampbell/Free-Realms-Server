@@ -1,5 +1,3 @@
-using System;
-
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using Sanctuary.Core.IO;
@@ -10,19 +8,6 @@ namespace Sanctuary.Game.Tests;
 [TestClass]
 public sealed class QuestPacketTests
 {
-    [TestMethod]
-    public void QuestAbandoned_ReadsBackTheQuestId()
-    {
-        using var writer = new PacketWriter();
-
-        writer.Write(BaseQuestPacket.OpCode);
-        writer.Write(QuestAbandonedPacket.OpCode);
-        writer.Write(2563);
-
-        Assert.IsTrue(QuestAbandonedPacket.TryDeserialize(writer.Buffer, out var packet));
-        Assert.AreEqual(2563, packet.QuestId);
-    }
-
     /// <summary>
     /// Upstream OSFR names each sub-opcode <c>new const OpCode</c>, hiding the quest family's opcode in the class.
     /// Writing them must still lead with the family (49), then the sub-opcode.

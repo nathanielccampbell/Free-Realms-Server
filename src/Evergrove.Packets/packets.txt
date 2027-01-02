@@ -52,6 +52,11 @@ in ConfirmFriendResponse 17
   EntityId u64
   Response i32 # the player's answer to the friend request; 0 = accept, 1 = decline, 2 = the request timed out
   CharacterName CharacterName
+in SetChatBubbleColor 18
+  ForegroundColor i32
+  BackgroundColor i32
+  Size i32
+  EntityId u64
 in SelectPlayer 19
   OwnEntityId u64
   TargetEntityId u64
@@ -182,6 +187,8 @@ in RequestName 6
   Name text
 in PerformTrick 7
   TrickId i32
+in TrickGestureResult 8
+  TrickId i32
 in Equip 11
   Unequip bool
   EquipmentSlotId i32
@@ -201,6 +208,11 @@ in UtilityGroom 18
 in UtilityFeed 19
   PetId i32
   Unknown1 i32 # second i32 is not known
+in TactileNotify 22
+  Mode i32
+  Unknown1 i32 # always 3 in the code and in all 76 recorded packets; meaning not known
+  DurationMs i32
+  Distance i32 # accumulated mouse movement over that time; unit not known
 in UiMode 24
   Mode i32
 in InWater 28
@@ -209,8 +221,17 @@ in InWater 28
 family PlayerUpdate i16 35 i16
 in RequestStripEffect 33
   TagId i32
+in ItemDefinitionRequest 34
+  ItemDefinitionId i32
+  ItemDescription blob # the client always leaves it empty
 
 family Ability i16 36 i16
+in StartRequest 10
+  ActionBarId i32
+  ActionBarSlotId i32
+  TargetType i32
+  TargetEntityId u64 when TargetType = 0
+  TargetPosition vec4 when TargetType != 0
 in RequestAbilityDefinition 12
   AbilityId i32
 
@@ -227,7 +248,34 @@ in Reply 2
 in EndReply 14
   QuestId i32
 
+record StoreBundleContent
+  StoreId i32
+  StoreBundleId i32
+  ItemDefinitionIds i32[256]
+
+record PurchaseOrderLine
+  StoreBundleId i32
+  StoreId i32
+  Quantity i32
+  Tint text
+  Unknown1 text # colour-number text; code gives no better meaning
+
+record PurchaseOrder
+  Unknown1 text # code gives no better meaning
+  Unknown2 text # code gives no better meaning
+  OrderTrackingId i32
+  Unknown3 text # code gives no better meaning
+  CouponCode text
+  Unknown4 text # code gives no better meaning
+  Unknown5 text # code gives no better meaning
+  Lines PurchaseOrderLine[]
+
 family InGamePurchase i16 66 i16
+in PreviewOrder 1
+  Order PurchaseOrder
+  Unknown1 text # code gives no better meaning
+in PlaceOrder 3
+  Order PurchaseOrder
 in CurrencyCodesRequest 16
   Language text
 in CountryCodesRequest 20
@@ -237,6 +285,8 @@ in SubscriptionProductsRequest 22
   CurrencyCode text
 in AccountInfoRequest 25
   Language text
+in StoreBundleContentRequest 27
+  Bundles StoreBundleContent[256]
 
 family Matchmaking i16 141 i16
 in ListQueuesRequest 1
@@ -310,7 +360,60 @@ in ReelInRequest 7
   EntityId u64
   Unknown1 u8 # 1 byte at packet offset 0x18, never filled in by the sender, so it carries no meaning
 
+family QuickChat i16 67 i16
+in SendTell 2
+  PhraseId i32
+  FromEntityId u64
+  FromName CharacterName
+  Unknown1 u64
+  ToName text
+in SendChatToChannel 3
+  PhraseId i32
+  FromEntityId u64
+  FromName CharacterName
+  Channel i16
+  AreaNameId i32
+  GuildId u64
+
+family Chat i16 15 i16
+in Say 1
+  Channel i16
+  FromEntityId u64
+  ToEntityId u64
+  FromName CharacterName
+  ToName CharacterName
+  Message text
+  Position vec4
+  GuildId u64
+  LanguageId i32
+  AreaNameId i32 when Channel = 8
+
+family MiniGame i16 39 u8
+in StartGame 5
+  StateId i32
+  GameId i32
+  GroupId i32
+in EndGame 6
+  StateId i32
+  GameId i32
+  GroupId i32
+in Payload 14
+  StateId i32
+  GameId i32
+  GroupId i32
+  Data blob
+
+family Activity i16 167 u8 1 u8
+in JoinRequest 2
+  ActivityId i32
+  Unknown1 i32 # meaning not known; copied from the connection object
+in ListRefreshRequest 4
+
 alone
+in GameTimeSync i16 52
+  UnixTime i64
+  TimeScale i32 # client always sends 0 here; only the server's answer carries a value (clock speed: 8 game seconds per real second)
+  Unknown1 u8 # meaning not known; the client always sends 0 and the server answers 0
 in WorldTeleportRequest i16 58
   TargetEntityId u64
 in SetLocale i16 88

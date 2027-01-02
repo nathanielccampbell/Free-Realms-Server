@@ -3,6 +3,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
 
@@ -21,13 +23,13 @@ public static class MiniGameStartGamePacketHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!MiniGameStartGamePacket.TryDeserialize(data, out var packet))
+        if (!MiniGameStartGame.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(MiniGameStartGamePacket));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(MiniGameStartGame));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(MiniGameStartGamePacket), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(MiniGameStartGame), packet);
 
         if (DailyWheelHandler.TryStart(connection, packet.StateId))
             return true;
@@ -35,10 +37,11 @@ public static class MiniGameStartGamePacketHandler
         if (FlashMinigameHandler.TryStart(connection, packet.StateId))
             return true;
 
-        if (FishingHandler.TryStart(connection, packet.StateId, packet.GroupId, packet.GameId))
+        // The packets the server sends name these two the other way round. Sent back in the order they came.
+        if (FishingHandler.TryStart(connection, packet.StateId, packet.GameId, packet.GroupId))
             return true;
 
-        connection.SendTunneled(new MiniGameGameStartPacket(packet.StateId, packet.GroupId, packet.GameId));
+        connection.SendTunneled(new MiniGameGameStartPacket(packet.StateId, packet.GameId, packet.GroupId));
 
         return true;
     }

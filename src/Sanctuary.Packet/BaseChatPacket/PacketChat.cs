@@ -21,7 +21,7 @@ public class PacketChat : BaseChatPacket, ISerializablePacket, IDeserializable<P
 
     public string? Message = null!;
 
-    private Vector4 Position;
+    public Vector4 Position;
 
     public ulong GuildGuid;
 

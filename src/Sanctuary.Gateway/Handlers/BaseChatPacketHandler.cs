@@ -3,6 +3,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.IO;
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
@@ -31,7 +33,7 @@ public static class BaseChatPacketHandler
 
         return opCode switch
         {
-            PacketChat.OpCode => PacketChatHandler.HandlePacket(connection, reader.Span),
+            ChatSay.PacketNumber => PacketChatHandler.HandlePacket(connection, reader.Span),
             _ => false
         };
     }
