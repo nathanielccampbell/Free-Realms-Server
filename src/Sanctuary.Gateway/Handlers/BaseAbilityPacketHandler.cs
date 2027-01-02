@@ -35,7 +35,7 @@ public static class BaseAbilityPacketHandler
         {
             AbilityRequestAbilityDefinition.PacketNumber => AbilityPacketRequestAbilityDefinitionHandler.HandlePacket(connection, reader.Span),
             AbilityPacketDetonateProjectile.OpCode => AbilityPacketDetonateProjectileHandler.HandlePacket(connection, reader.Span),
-            AbilityPacketClientRequestStartAbility.OpCode => AbilityPacketClientRequestStartAbilityHandler.HandlePacket(connection, reader.Span),
+            AbilityStartRequest.PacketNumber => AbilityPacketClientRequestStartAbilityHandler.HandlePacket(connection, reader.Span),
             _ => false
         };
     }

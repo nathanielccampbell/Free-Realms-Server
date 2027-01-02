@@ -3,6 +3,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.IO;
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
@@ -31,9 +33,9 @@ public static class BaseMiniGamePacketHandler
 
         return opCode switch
         {
-            MiniGameEndPacket.OpCode => MiniGameEndPacketHandler.HandlePacket(connection, reader.Span),
-            MiniGamePayloadPacket.OpCode => MiniGamePayloadPacketHandler.HandlePacket(connection, reader.Span),
-            MiniGameStartGamePacket.OpCode => MiniGameStartGamePacketHandler.HandlePacket(connection, reader.Span),
+            MiniGameEndGame.PacketNumber => MiniGameEndPacketHandler.HandlePacket(connection, reader.Span),
+            MiniGamePayload.PacketNumber => MiniGamePayloadPacketHandler.HandlePacket(connection, reader.Span),
+            MiniGameStartGame.PacketNumber => MiniGameStartGamePacketHandler.HandlePacket(connection, reader.Span),
             _ => false
         };
     }

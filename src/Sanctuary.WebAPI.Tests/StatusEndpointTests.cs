@@ -63,10 +63,11 @@ public class StatusEndpointTests
         }
     }
 
-    private static WebAPIHost Host(string loginServer) => new(new Dictionary<string, string?>
+    /// <param name="timeout">How long to wait for the Login server. Real time: long enough by default for a slow test machine.</param>
+    private static WebAPIHost Host(string loginServer, string timeout = "00:00:10") => new(new Dictionary<string, string?>
     {
         ["WebAPI:StatusLoginServer"] = loginServer,
-        ["WebAPI:StatusTimeout"] = "00:00:00.500",
+        ["WebAPI:StatusTimeout"] = timeout,
         ["WebAPI:RateLimits:StatusPerMinute"] = "1000",
     });
 
@@ -123,7 +124,7 @@ public class StatusEndpointTests
         var address = $"127.0.0.1:{((IPEndPoint)unused.Client.LocalEndPoint!).Port}";
         unused.Dispose();
 
-        using var host = Host(address);
+        using var host = Host(address, timeout: "00:00:00.500");
         await host.StartAsync();
 
         var status = await GetStatusAsync(host, HttpStatusCode.ServiceUnavailable);

@@ -5,6 +5,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Database;
 using Sanctuary.Game;
 using Sanctuary.Game.Entities;
@@ -51,33 +53,33 @@ public static class AbilityPacketClientRequestStartAbilityHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!AbilityPacketClientRequestStartAbility.TryDeserialize(data, out var abilityPacketClientRequestStartAbility))
+        if (!AbilityStartRequest.TryRead(data, out var abilityStartRequest))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(AbilityPacketClientRequestStartAbility));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(AbilityStartRequest));
             return false;
         }
 
         _logger.LogTrace("Received ability request. Player: {guid}, action bar: {id}, slot: {slot}, target: {target}.",
-            connection.Player.Guid, abilityPacketClientRequestStartAbility.Data.Id, abilityPacketClientRequestStartAbility.Data.Slot, abilityPacketClientRequestStartAbility.Guid);
+            connection.Player.Guid, abilityStartRequest.ActionBarId, abilityStartRequest.ActionBarSlotId, abilityStartRequest.TargetEntityId);
 
-        if (SnowballInteraction.HandleAbility(connection.Player, abilityPacketClientRequestStartAbility))
+        if (SnowballInteraction.HandleAbility(connection.Player, abilityStartRequest))
             return true;
 
-        if (abilityPacketClientRequestStartAbility.Data.Id == ConsumableAbility.ActionBarId)
-            return HandleItemAbility(connection.Player, abilityPacketClientRequestStartAbility);
+        if (abilityStartRequest.ActionBarId == ConsumableAbility.ActionBarId)
+            return HandleItemAbility(connection.Player, abilityStartRequest);
 
         return ConsumableAbility.SendFailure(connection.Player);
     }
 
-    private static bool HandleItemAbility(Player player, AbilityPacketClientRequestStartAbility abilityPacketClientRequestStartAbility)
+    private static bool HandleItemAbility(Player player, AbilityStartRequest abilityStartRequest)
     {
         player.ActionBars.TryGetValue(ConsumableAbility.ActionBarId, out var actionBar);
 
-        if (actionBar is null || !actionBar.Slots.TryGetValue(abilityPacketClientRequestStartAbility.Data.Slot, out var slot) || slot.IsEmpty)
+        if (actionBar is null || !actionBar.Slots.TryGetValue(abilityStartRequest.ActionBarSlotId, out var slot) || slot.IsEmpty)
             return ConsumableAbility.SendFailure(player);
 
         if (!player.ActionBarItemGuids.TryGetValue(ConsumableAbility.ActionBarId, out var slotItemGuids) ||
-            !slotItemGuids.TryGetValue(abilityPacketClientRequestStartAbility.Data.Slot, out var itemGuid))
+            !slotItemGuids.TryGetValue(abilityStartRequest.ActionBarSlotId, out var itemGuid))
             return ConsumableAbility.SendFailure(player);
 
         var clientItem = player.Items.FirstOrDefault(x => x.Id == itemGuid);
@@ -92,7 +94,7 @@ public static class AbilityPacketClientRequestStartAbilityHandler
         foreach (var ability in _consumableAbilities)
         {
             if (ability.Matches(itemDefinition))
-                return ability.HandleAbility(player, abilityPacketClientRequestStartAbility, abilityPacketClientRequestStartAbility.Data.Slot, clientItem, itemDefinition);
+                return ability.HandleAbility(player, abilityStartRequest, abilityStartRequest.ActionBarSlotId, clientItem, itemDefinition);
         }
 
         return ConsumableAbility.SendFailure(player);

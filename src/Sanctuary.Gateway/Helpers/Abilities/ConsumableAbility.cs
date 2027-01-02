@@ -6,6 +6,8 @@ using System.Numerics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Core.Helpers;
 using Sanctuary.Database;
 using Sanctuary.Game;
@@ -39,7 +41,7 @@ public abstract class ConsumableAbility(AbilityServices services)
 
     public abstract bool Matches(ClientItemDefinition itemDefinition);
 
-    public abstract bool HandleAbility(Player player, AbilityPacketClientRequestStartAbility packet, int slot, ClientItem clientItem, ClientItemDefinition itemDefinition);
+    public abstract bool HandleAbility(Player player, AbilityStartRequest packet, int slot, ClientItem clientItem, ClientItemDefinition itemDefinition);
 
     // Global, not scoped to the player - shared with Player's own effect tags (see PlayerEffect)
     // so two unrelated tags never collide on the same actor.

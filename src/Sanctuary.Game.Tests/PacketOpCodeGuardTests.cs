@@ -62,8 +62,8 @@ public sealed class PacketOpCodeGuardTests
     {
         // Families: base class TryRead, opcode then sub-opcode.
 
-        [nameof(BaseAbilityPacket)] = Family(new BaseAbilityPacket(AbilityPacketClientRequestStartAbility.OpCode).TryRead,
-            w => { w.Write(BaseAbilityPacket.OpCode); w.Write(AbilityPacketClientRequestStartAbility.OpCode); }),
+        [nameof(BaseAbilityPacket)] = Family(new BaseAbilityPacket(AbilityPacketDetonateProjectile.OpCode).TryRead,
+            w => { w.Write(BaseAbilityPacket.OpCode); w.Write(AbilityPacketDetonateProjectile.OpCode); }),
 
         [nameof(BaseChatPacket)] = Family(new BaseChatPacket(PacketChat.OpCode).TryRead,
             w => { w.Write(BaseChatPacket.OpCode); w.Write(PacketChat.OpCode); }),
@@ -89,8 +89,8 @@ public sealed class PacketOpCodeGuardTests
         [nameof(BaseQuickChatPacket)] = Family(new BaseQuickChatPacket(QuickChatSendTellPacket.OpCode).TryRead,
             w => { w.Write(BaseQuickChatPacket.OpCode); w.Write(QuickChatSendTellPacket.OpCode); }),
 
-        [nameof(PacketBaseInGamePurchase)] = Family(new PacketBaseInGamePurchase(PacketInGamePurchasePreviewOrder.OpCode).TryRead,
-            w => { w.Write(PacketBaseInGamePurchase.OpCode); w.Write(PacketInGamePurchasePreviewOrder.OpCode); }),
+        [nameof(PacketBaseInGamePurchase)] = Family(new PacketBaseInGamePurchase(PacketInGamePurchasePreviewOrderResponse.OpCode).TryRead,
+            w => { w.Write(PacketBaseInGamePurchase.OpCode); w.Write(PacketInGamePurchasePreviewOrderResponse.OpCode); }),
 
         // Packets with an opcode and no family: the client gateway, login server and gateway-to-login links.
 

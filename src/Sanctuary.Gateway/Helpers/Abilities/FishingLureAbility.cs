@@ -1,5 +1,7 @@
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Game.Entities;
 using Sanctuary.Game.Minigames.Fishing;
 using Sanctuary.Packet;
@@ -13,7 +15,7 @@ public sealed class FishingLureAbility(AbilityServices services) : ConsumableAbi
 {
     public override bool Matches(ClientItemDefinition itemDefinition) => FishingGear.IsLure(itemDefinition.Id);
 
-    public override bool HandleAbility(Player player, AbilityPacketClientRequestStartAbility packet, int slot, ClientItem clientItem, ClientItemDefinition itemDefinition)
+    public override bool HandleAbility(Player player, AbilityStartRequest packet, int slot, ClientItem clientItem, ClientItemDefinition itemDefinition)
     {
         // Not fishing, or this lure is on already (a double click): nothing to use one up for.
         if (player.FishingSession is not { } session || session.ActiveLureItemId == itemDefinition.Id)

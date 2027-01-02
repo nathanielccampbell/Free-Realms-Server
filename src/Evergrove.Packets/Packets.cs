@@ -103,6 +103,138 @@ public sealed record FixtureCustomization(int CustomizationType, string TextureA
     }
 }
 
+public sealed record StoreBundleContent(int StoreId, int StoreBundleId, IReadOnlyList<int> ItemDefinitionIds)
+{
+    public void WriteTo(WireWriter writer)
+    {
+        writer.I32(StoreId);
+        writer.I32(StoreBundleId);
+        writer.List(ItemDefinitionIds, (listWriter, listItem) => listWriter.I32(listItem));
+    }
+    public static bool TryRead(ref WireReader reader, out StoreBundleContent value)
+    {
+        if (!reader.I32(out int storeId))
+        {
+            value = null!;
+            return false;
+        }
+        if (!reader.I32(out int storeBundleId))
+        {
+            value = null!;
+            return false;
+        }
+        if (!reader.List((ref WireReader listReader, out int listItem) => listReader.I32(out listItem), 256, out List<int> itemDefinitionIds))
+        {
+            value = null!;
+            return false;
+        }
+        value = new StoreBundleContent(storeId, storeBundleId, itemDefinitionIds);
+        return true;
+    }
+}
+
+public sealed record PurchaseOrderLine(int StoreBundleId, int StoreId, int Quantity, string Tint, string Unknown1)
+{
+    public void WriteTo(WireWriter writer)
+    {
+        writer.I32(StoreBundleId);
+        writer.I32(StoreId);
+        writer.I32(Quantity);
+        writer.Text(Tint);
+        writer.Text(Unknown1);
+    }
+    public static bool TryRead(ref WireReader reader, out PurchaseOrderLine value)
+    {
+        if (!reader.I32(out int storeBundleId))
+        {
+            value = null!;
+            return false;
+        }
+        if (!reader.I32(out int storeId))
+        {
+            value = null!;
+            return false;
+        }
+        if (!reader.I32(out int quantity))
+        {
+            value = null!;
+            return false;
+        }
+        if (!reader.Text(out string tint))
+        {
+            value = null!;
+            return false;
+        }
+        if (!reader.Text(out string unknown1))
+        {
+            value = null!;
+            return false;
+        }
+        value = new PurchaseOrderLine(storeBundleId, storeId, quantity, tint, unknown1);
+        return true;
+    }
+}
+
+public sealed record PurchaseOrder(string Unknown1, string Unknown2, int OrderTrackingId, string Unknown3, string CouponCode, string Unknown4, string Unknown5, IReadOnlyList<PurchaseOrderLine> Lines)
+{
+    public void WriteTo(WireWriter writer)
+    {
+        writer.Text(Unknown1);
+        writer.Text(Unknown2);
+        writer.I32(OrderTrackingId);
+        writer.Text(Unknown3);
+        writer.Text(CouponCode);
+        writer.Text(Unknown4);
+        writer.Text(Unknown5);
+        writer.List(Lines, (listWriter, listItem) => listItem.WriteTo(listWriter));
+    }
+    public static bool TryRead(ref WireReader reader, out PurchaseOrder value)
+    {
+        if (!reader.Text(out string unknown1))
+        {
+            value = null!;
+            return false;
+        }
+        if (!reader.Text(out string unknown2))
+        {
+            value = null!;
+            return false;
+        }
+        if (!reader.I32(out int orderTrackingId))
+        {
+            value = null!;
+            return false;
+        }
+        if (!reader.Text(out string unknown3))
+        {
+            value = null!;
+            return false;
+        }
+        if (!reader.Text(out string couponCode))
+        {
+            value = null!;
+            return false;
+        }
+        if (!reader.Text(out string unknown4))
+        {
+            value = null!;
+            return false;
+        }
+        if (!reader.Text(out string unknown5))
+        {
+            value = null!;
+            return false;
+        }
+        if (!reader.List((ref WireReader listReader, out PurchaseOrderLine listItem) => PurchaseOrderLine.TryRead(ref listReader, out listItem), 1000, out List<PurchaseOrderLine> lines))
+        {
+            value = null!;
+            return false;
+        }
+        value = new PurchaseOrder(unknown1, unknown2, orderTrackingId, unknown3, couponCode, unknown4, unknown5, lines);
+        return true;
+    }
+}
+
 public sealed record ScriptCounter(uint CounterNameHash, string CounterName, int CounterValue)
 {
     public void WriteTo(WireWriter writer)
@@ -718,6 +850,55 @@ public sealed record CommandConfirmFriendResponse(ulong EntityId, int Response, 
             return false;
         }
         packet = new CommandConfirmFriendResponse(entityId, response, characterName);
+        return true;
+    }
+}
+
+public sealed record CommandSetChatBubbleColor(int ForegroundColor, int BackgroundColor, int Size, ulong EntityId) : IClientPacket<CommandSetChatBubbleColor>
+{
+    public const short FamilyNumber = 26;
+
+    public const short PacketNumber = 18;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out CommandSetChatBubbleColor? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int foregroundColor))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int backgroundColor))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int size))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U64(out ulong entityId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new CommandSetChatBubbleColor(foregroundColor, backgroundColor, size, entityId);
         return true;
     }
 }
@@ -2646,6 +2827,70 @@ public sealed record PlayerUpdateRequestStripEffect(int TagId) : IClientPacket<P
     }
 }
 
+public sealed record AbilityStartRequest(int ActionBarId, int ActionBarSlotId, int TargetType, ulong? TargetEntityId, Vector4? TargetPosition) : IClientPacket<AbilityStartRequest>
+{
+    public const short FamilyNumber = 36;
+
+    public const short PacketNumber = 10;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out AbilityStartRequest? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int actionBarId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int actionBarSlotId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int targetType))
+        {
+            packet = null;
+            return false;
+        }
+        ulong? targetEntityId = null;
+        if (targetType == 0)
+        {
+            if (!reader.U64(out ulong targetEntityIdValue))
+            {
+                packet = null;
+                return false;
+            }
+            targetEntityId = targetEntityIdValue;
+        }
+        Vector4? targetPosition = null;
+        if (targetType != 0)
+        {
+            if (!reader.Vec4(out Vector4 targetPositionValue))
+            {
+                packet = null;
+                return false;
+            }
+            targetPosition = targetPositionValue;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new AbilityStartRequest(actionBarId, actionBarSlotId, targetType, targetEntityId, targetPosition);
+        return true;
+    }
+}
+
 public sealed record AbilityRequestAbilityDefinition(int AbilityId) : IClientPacket<AbilityRequestAbilityDefinition>
 {
     public const short FamilyNumber = 36;
@@ -2821,6 +3066,79 @@ public sealed record QuestEndReply(int QuestId) : IClientPacket<QuestEndReply>
     }
 }
 
+public sealed record InGamePurchasePreviewOrder(PurchaseOrder Order, string Unknown1) : IClientPacket<InGamePurchasePreviewOrder>
+{
+    public const short FamilyNumber = 66;
+
+    public const short PacketNumber = 1;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out InGamePurchasePreviewOrder? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!PurchaseOrder.TryRead(ref reader, out PurchaseOrder order))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Text(out string unknown1))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new InGamePurchasePreviewOrder(order, unknown1);
+        return true;
+    }
+}
+
+public sealed record InGamePurchasePlaceOrder(PurchaseOrder Order) : IClientPacket<InGamePurchasePlaceOrder>
+{
+    public const short FamilyNumber = 66;
+
+    public const short PacketNumber = 3;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out InGamePurchasePlaceOrder? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!PurchaseOrder.TryRead(ref reader, out PurchaseOrder order))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new InGamePurchasePlaceOrder(order);
+        return true;
+    }
+}
+
 public sealed record InGamePurchaseCurrencyCodesRequest(string Language) : IClientPacket<InGamePurchaseCurrencyCodesRequest>
 {
     public const short FamilyNumber = 66;
@@ -2958,6 +3276,40 @@ public sealed record InGamePurchaseAccountInfoRequest(string Language) : IClient
             return false;
         }
         packet = new InGamePurchaseAccountInfoRequest(language);
+        return true;
+    }
+}
+
+public sealed record InGamePurchaseStoreBundleContentRequest(IReadOnlyList<StoreBundleContent> Bundles) : IClientPacket<InGamePurchaseStoreBundleContentRequest>
+{
+    public const short FamilyNumber = 66;
+
+    public const short PacketNumber = 27;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out InGamePurchaseStoreBundleContentRequest? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.List((ref WireReader listReader, out StoreBundleContent listItem) => StoreBundleContent.TryRead(ref listReader, out listItem), 256, out List<StoreBundleContent> bundles))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new InGamePurchaseStoreBundleContentRequest(bundles);
         return true;
     }
 }
@@ -3549,6 +3901,341 @@ public sealed record FishingReelInRequest(ulong EntityId, byte Unknown1) : IClie
             return false;
         }
         packet = new FishingReelInRequest(entityId, unknown1);
+        return true;
+    }
+}
+
+public sealed record QuickChatSendTell(int PhraseId, ulong FromEntityId, CharacterName FromName, ulong Unknown1, string ToName) : IClientPacket<QuickChatSendTell>
+{
+    public const short FamilyNumber = 67;
+
+    public const short PacketNumber = 2;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out QuickChatSendTell? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int phraseId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U64(out ulong fromEntityId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!CharacterName.TryRead(ref reader, out CharacterName fromName))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U64(out ulong unknown1))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Text(out string toName))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new QuickChatSendTell(phraseId, fromEntityId, fromName, unknown1, toName);
+        return true;
+    }
+}
+
+public sealed record QuickChatSendChatToChannel(int PhraseId, ulong FromEntityId, CharacterName FromName, short Channel, int AreaNameId, ulong GuildId) : IClientPacket<QuickChatSendChatToChannel>
+{
+    public const short FamilyNumber = 67;
+
+    public const short PacketNumber = 3;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out QuickChatSendChatToChannel? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int phraseId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U64(out ulong fromEntityId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!CharacterName.TryRead(ref reader, out CharacterName fromName))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short channel))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int areaNameId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U64(out ulong guildId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new QuickChatSendChatToChannel(phraseId, fromEntityId, fromName, channel, areaNameId, guildId);
+        return true;
+    }
+}
+
+public sealed record ChatSay(short Channel, ulong FromEntityId, ulong ToEntityId, CharacterName FromName, CharacterName ToName, string Message, Vector4 Position, ulong GuildId, int LanguageId, int? AreaNameId) : IClientPacket<ChatSay>
+{
+    public const short FamilyNumber = 15;
+
+    public const short PacketNumber = 1;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out ChatSay? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I16(out short channel))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U64(out ulong fromEntityId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U64(out ulong toEntityId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!CharacterName.TryRead(ref reader, out CharacterName fromName))
+        {
+            packet = null;
+            return false;
+        }
+        if (!CharacterName.TryRead(ref reader, out CharacterName toName))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Text(out string message))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Vec4(out Vector4 position))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U64(out ulong guildId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int languageId))
+        {
+            packet = null;
+            return false;
+        }
+        int? areaNameId = null;
+        if (channel == 8)
+        {
+            if (!reader.I32(out int areaNameIdValue))
+            {
+                packet = null;
+                return false;
+            }
+            areaNameId = areaNameIdValue;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new ChatSay(channel, fromEntityId, toEntityId, fromName, toName, message, position, guildId, languageId, areaNameId);
+        return true;
+    }
+}
+
+public sealed record MiniGameStartGame(int StateId, int GameId, int GroupId) : IClientPacket<MiniGameStartGame>
+{
+    public const short FamilyNumber = 39;
+
+    public const byte PacketNumber = 5;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out MiniGameStartGame? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U8(out byte packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int stateId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int gameId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int groupId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new MiniGameStartGame(stateId, gameId, groupId);
+        return true;
+    }
+}
+
+public sealed record MiniGameEndGame(int StateId, int GameId, int GroupId) : IClientPacket<MiniGameEndGame>
+{
+    public const short FamilyNumber = 39;
+
+    public const byte PacketNumber = 6;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out MiniGameEndGame? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U8(out byte packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int stateId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int gameId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int groupId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new MiniGameEndGame(stateId, gameId, groupId);
+        return true;
+    }
+}
+
+public sealed record MiniGamePayload(int StateId, int GameId, int GroupId, byte[] Data) : IClientPacket<MiniGamePayload>
+{
+    public const short FamilyNumber = 39;
+
+    public const byte PacketNumber = 14;
+
+    public static bool TryRead(ReadOnlySpan<byte> data, [NotNullWhen(true)] out MiniGamePayload? packet)
+    {
+        var reader = new WireReader(data);
+        if (!reader.I16(out short familyNumber) || familyNumber != FamilyNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.U8(out byte packetNumber) || packetNumber != PacketNumber)
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int stateId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int gameId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.I32(out int groupId))
+        {
+            packet = null;
+            return false;
+        }
+        if (!reader.Blob(out ReadOnlySpan<byte> data_Span))
+        {
+            packet = null;
+            return false;
+        }
+        byte[] data_ = data_Span.ToArray();
+        if (!reader.AtEnd)
+        {
+            packet = null;
+            return false;
+        }
+        packet = new MiniGamePayload(stateId, gameId, groupId, data_);
         return true;
     }
 }

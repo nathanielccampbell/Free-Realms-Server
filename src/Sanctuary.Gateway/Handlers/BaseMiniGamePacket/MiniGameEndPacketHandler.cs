@@ -3,6 +3,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Packet;
 using Sanctuary.Packet.Common.Attributes;
 
@@ -21,13 +23,13 @@ public static class MiniGameEndPacketHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!MiniGameEndPacket.TryDeserialize(data, out var packet))
+        if (!MiniGameEndGame.TryRead(data, out var packet))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(MiniGameEndPacket));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(MiniGameEndGame));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(MiniGameEndPacket), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(MiniGameEndGame), packet);
 
         if (DailyWheelHandler.TryEnd(connection, packet.StateId))
             return true;

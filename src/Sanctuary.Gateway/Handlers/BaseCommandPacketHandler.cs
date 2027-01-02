@@ -43,7 +43,7 @@ public static class BaseCommandPacketHandler
             CommandAddFriendRequest.PacketNumber => CommandPacketAddFriendRequestHandler.HandlePacket(connection, reader.Span),
             CommandRemoveFriendRequest.PacketNumber => CommandPacketRemoveFriendRequestHandler.HandlePacket(connection, reader.Span),
             CommandConfirmFriendResponse.PacketNumber => CommandPacketConfirmFriendResponseHandler.HandlePacket(connection, reader.Span),
-            CommandPacketSetChatBubbleColor.OpCode => CommandPacketSetChatBubbleColorHandler.HandlePacket(connection, reader.Span),
+            CommandSetChatBubbleColor.PacketNumber => CommandPacketSetChatBubbleColorHandler.HandlePacket(connection, reader.Span),
             CommandSelectPlayer.PacketNumber => CommandPacketSelectPlayerHandler.HandlePacket(connection, reader.Span),
             CommandFriendsPositionRequest.PacketNumber => CommandPacketFriendsPositionRequestHandler.HandlePacket(connection),
             CommandIgnoreRequest.PacketNumber => CommandPacketIgnoreRequestHandler.HandlePacket(connection, reader.Span),

@@ -4,6 +4,8 @@ using System.Linq;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Evergrove.Packets;
+
 using Sanctuary.Game;
 using Sanctuary.Game.Helpers;
 using Sanctuary.Packet;
@@ -27,29 +29,34 @@ public static class QuickChatSendTellPacketHandler
 
     public static bool HandlePacket(GatewayConnection connection, ReadOnlySpan<byte> data)
     {
-        if (!QuickChatSendTellPacket.TryDeserialize(data, out var packet))
+        if (!QuickChatSendTell.TryRead(data, out var request))
         {
-            _logger.LogError("Failed to deserialize {packet}.", nameof(QuickChatSendTellPacket));
+            _logger.LogError("Failed to deserialize {packet}.", nameof(QuickChatSendTell));
             return false;
         }
 
-        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(QuickChatSendTellPacket), packet);
+        _logger.LogTrace("Received {name} packet. ( {packet} )", nameof(QuickChatSendTell), request);
 
         if (connection.Player.IsMuted() || !ChatLimits.TryUseAllowance(connection.Player))
             return true;
 
-        if (string.IsNullOrEmpty(packet.ToName))
+        if (string.IsNullOrEmpty(request.ToName))
             return true;
 
-        if (!_zoneManager.TryGetPlayer(packet.ToName, out var toPlayer))
+        if (!_zoneManager.TryGetPlayer(request.ToName, out var toPlayer))
             return true;
 
         if (toPlayer.Ignores.Any(x => x.Guid == connection.Player.Guid))
             return true;
 
-        packet.Name = connection.Player.Name;
-
-        toPlayer.SendTunneled(packet);
+        toPlayer.SendTunneled(new QuickChatSendTellPacket
+        {
+            Id = request.PhraseId,
+            Guid = request.FromEntityId,
+            Name = connection.Player.Name,
+            Unknown = request.Unknown1,
+            ToName = request.ToName
+        });
 
         return true;
     }

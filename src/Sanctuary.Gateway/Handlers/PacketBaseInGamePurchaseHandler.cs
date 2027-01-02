@@ -33,15 +33,15 @@ public static class PacketBaseInGamePurchaseHandler
 
         return opCode switch
         {
-            PacketInGamePurchasePreviewOrder.OpCode => PacketInGamePurchasePreviewOrderHandler.HandlePacket(connection, reader.Span),
-            PacketInGamePurchasePlaceOrderPacket.OpCode => PacketInGamePurchasePlaceOrderPacketHandler.HandlePacket(connection, reader.Span),
+            InGamePurchasePreviewOrder.PacketNumber => PacketInGamePurchasePreviewOrderHandler.HandlePacket(connection, reader.Span),
+            InGamePurchasePlaceOrder.PacketNumber => PacketInGamePurchasePlaceOrderPacketHandler.HandlePacket(connection, reader.Span),
             PacketInGamePurchaseWalletInfoRequest.OpCode => PacketInGamePurchaseWalletInfoRequestHandler.HandlePacket(connection),
             InGamePurchaseCurrencyCodesRequest.PacketNumber => PacketInGamePurchaseCurrencyCodesRequestHandler.HandlePacket(connection, reader.Span),
             PacketInGamePurchaseStateCodesRequest.OpCode => PacketInGamePurchaseStateCodesRequestHandler.HandlePacket(connection),
             InGamePurchaseCountryCodesRequest.PacketNumber => PacketInGamePurchaseCountryCodesRequestHandler.HandlePacket(connection, reader.Span),
             InGamePurchaseSubscriptionProductsRequest.PacketNumber => PacketInGamePurchaseSubscriptionProductsRequestHandler.HandlePacket(connection, reader.Span),
             InGamePurchaseAccountInfoRequest.PacketNumber => PacketInGamePurchaseAccountInfoRequestHandler.HandlePacket(connection, reader.Span),
-            PacketInGamePurchaseStoreBundleContentRequest.OpCode => PacketInGamePurchaseStoreBundleContentRequestHandler.HandlePacket(connection, reader.Span),
+            InGamePurchaseStoreBundleContentRequest.PacketNumber => PacketInGamePurchaseStoreBundleContentRequestHandler.HandlePacket(connection, reader.Span),
             InGamePurchaseUpdateItemRequirementsRequest.OpCode => InGamePurchaseUpdateItemRequirementsRequestHandler.HandlePacket(connection),
             _ => false
         };

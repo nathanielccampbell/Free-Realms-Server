@@ -2,6 +2,8 @@ using System;
 using System.Linq;
 using System.Numerics;
 
+using Evergrove.Packets;
+
 using Sanctuary.Game.Entities;
 using Sanctuary.Game.Resources.Definitions;
 using Sanctuary.Packet;
@@ -16,7 +18,7 @@ public sealed class CakeAbility(AbilityServices services) : ConsumableAbility(se
     public override bool Matches(ClientItemDefinition itemDefinition) =>
         _resourceManager.Consumables.Cakes.ContainsKey(itemDefinition.Id);
 
-    public override bool HandleAbility(Player player, AbilityPacketClientRequestStartAbility packet, int slot, ClientItem clientItem, ClientItemDefinition itemDefinition)
+    public override bool HandleAbility(Player player, AbilityStartRequest packet, int slot, ClientItem clientItem, ClientItemDefinition itemDefinition)
     {
         _resourceManager.Consumables.Cakes.TryGetValue(itemDefinition.Id, out var cakeDefinition);
 
